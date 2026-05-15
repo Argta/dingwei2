@@ -23,6 +23,7 @@ def generate_trajectory(motion: MotionConfig, duration: float,
         "linear": _linear,
         "semicircle": _semicircle,
         "circle": _circle,
+        "spiral": _spiral,
     }
     gen = generators.get(motion.type, _static)
     return gen(motion.params, duration, fs)
@@ -91,3 +92,22 @@ def _circle(params: dict, duration: float, fs: int) -> np.ndarray:
     z = np.full_like(x, center[2])
 
     return np.column_stack([x, y, z]).astype(np.float64)
+
+
+def _spiral(params: dict, duration: float, fs: int) -> np.ndarray:
+    center = np.array(params.get("center", [2.5, 2.0, 1.5]))
+    start_radius = params.get("start_radius", 0.5)
+    end_radius = params.get("end_radius", 2.0)
+    revolutions = params.get("revolutions", 2)
+    z = params.get("height", center[2])
+
+    n_samples = int(duration * fs)
+    t = np.linspace(0, 1, n_samples)
+    angle = 2 * np.pi * revolutions * t
+    radius = start_radius + (end_radius - start_radius) * t
+
+    x = center[0] + radius * np.cos(angle)
+    y = center[1] + radius * np.sin(angle)
+    z_arr = np.full_like(x, z)
+
+    return np.column_stack([x, y, z_arr]).astype(np.float64)

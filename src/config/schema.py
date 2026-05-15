@@ -67,7 +67,7 @@ class MotionConfig:
     params: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
-        valid_types = ("static", "linear", "semicircle", "circle")
+        valid_types = ("static", "linear", "semicircle", "circle", "spiral")
         if self.type not in valid_types:
             raise ValueError(f"motion type must be one of {valid_types}, got '{self.type}'")
 
