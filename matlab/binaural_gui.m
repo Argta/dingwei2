@@ -8,7 +8,7 @@ classdef binaural_gui < matlab.apps.AppBase
         scene_list  = struct('name', {}, 'path', {})
         data        = struct()
         anim_idx    = 1
-        anim_speed  = 5
+        anim_speed  = 1
         is_playing  = false
 
         h_source
@@ -44,6 +44,7 @@ classdef binaural_gui < matlab.apps.AppBase
         AxesWave    matlab.ui.control.UIAxes
         AxesWaveRaw matlab.ui.control.UIAxes
         WaveChannel matlab.ui.control.DropDown
+        HrtfDrop    matlab.ui.control.DropDown
         AxesAnal    matlab.ui.control.UIAxes
         AxesEvalDOA matlab.ui.control.UIAxes
         AxesEvalErr matlab.ui.control.UIAxes
@@ -128,20 +129,31 @@ classdef binaural_gui < matlab.apps.AppBase
             sp2 = uipanel(lg, 'Title', ' 仿真 ', ...
                 'FontSize', 10, 'FontWeight', 'bold', ...
                 'BackgroundColor', [0.98 0.98 0.98]);
-            sg2 = uigridlayout(sp2, [4 1]);
-            sg2.RowHeight = {'1x', 38, 22, '1x'};
+            sg2 = uigridlayout(sp2, [6 1]);
+            sg2.RowHeight = {'1x', 30, 20, 30, 22, '1x'};
             sg2.Padding = [8 6 8 6];
+            sg2.RowSpacing = 3;
+
+            % HRTF 方案选择
+            uilabel(sg2, 'Text', 'HRTF 方案:', 'FontSize', 9, ...
+                'FontWeight', 'bold', 'HorizontalAlignment', 'left');
+            app.HrtfDrop = uidropdown(sg2, ...
+                'Items', {'analytical (球头模型)', ...
+                          'parametric (+耳廓/耳道/肩膀)', ...
+                          'measured (实测HRTF数据集)'}, ...
+                'Value', 'analytical (球头模型)', 'FontSize', 9);
+            app.HrtfDrop.Layout.Row = 2;
 
             app.RunBtn = uibutton(sg2, 'push', ...
                 'Text', '▶  运行仿真', 'FontSize', 13, ...
                 'FontWeight', 'bold', 'BackgroundColor', [0.2 0.55 0.85], ...
                 'FontColor', 'white', ...
                 'ButtonPushedFcn', @(~,~) on_run(app));
-            app.RunBtn.Layout.Row = 2;
+            app.RunBtn.Layout.Row = 4;
 
             ul = uilabel(sg2, 'Text', '', 'FontSize', 9, ...
                 'HorizontalAlignment', 'center');
-            ul.Layout.Row = 3;
+            ul.Layout.Row = 5;
 
             % -- 动画控制 --
             sp3 = uipanel(lg, 'Title', ' 动画 ', ...
@@ -173,12 +185,12 @@ classdef binaural_gui < matlab.apps.AppBase
             ul_spd.Layout.Column = 4;
 
             app.SpeedSlider = uislider(sg3, ...
-                'Limits', [1 20], 'Value', 5, 'MajorTicks', [1 5 10 15 20], ...
+                'Limits', [0.2 5], 'Value', 1, 'MajorTicks', [0.2 1 2 3 4 5], ...
                 'ValueChangedFcn', @(~,~) on_speed(app));
             app.SpeedSlider.Layout.Row = 3;
             app.SpeedSlider.Layout.Column = [2 4];
 
-            app.SpeedVal = uilabel(sg3, 'Text', '5x', 'FontSize', 9, ...
+            app.SpeedVal = uilabel(sg3, 'Text', '1x', 'FontSize', 9, ...
                 'FontWeight', 'bold');
             app.SpeedVal.Layout.Row = 3;
             app.SpeedVal.Layout.Column = 5;
@@ -204,10 +216,10 @@ classdef binaural_gui < matlab.apps.AppBase
             t1g = uigridlayout(tab1, [1 1]);
             t1g.Padding = [0 0 0 0];
             app.Axes3D = uiaxes(t1g);
-            app.Axes3D.Color = [0.97 0.98 1.0];
+            app.Axes3D.Color = [0.12 0.12 0.15];
             app.Axes3D.Box = 'on';
-            app.Axes3D.XColor = [0 0 0]; app.Axes3D.YColor = [0 0 0]; app.Axes3D.ZColor = [0 0 0];
-            app.Axes3D.Title.Color = [0 0 0];
+            app.Axes3D.XColor = [1 1 1]; app.Axes3D.YColor = [1 1 1]; app.Axes3D.ZColor = [1 1 1];
+            app.Axes3D.Title.Color = [1 1 1];
             title(app.Axes3D, '请加载数据', 'FontSize', 12);
 
             % 标签页 2: 波形 (子页)
@@ -227,18 +239,18 @@ classdef binaural_gui < matlab.apps.AppBase
             s1g = uigridlayout(sub1, [1 1]);
             s1g.Padding = [4 4 4 4];
             app.AxesWave = uiaxes(s1g);
-            app.AxesWave.Color = [0.98 0.98 0.98];
-            app.AxesWave.XColor = [0 0 0]; app.AxesWave.YColor = [0 0 0];
-            app.AxesWave.Title.Color = [0 0 0];
+            app.AxesWave.Color = [0.15 0.15 0.15];
+            app.AxesWave.XColor = [1 1 1]; app.AxesWave.YColor = [1 1 1];
+            app.AxesWave.Title.Color = [1 1 1];
             title(app.AxesWave, '请加载数据', 'FontSize', 12);
             % 子页 2b: HRTF 处理前 (原始房间声学信号)
             sub2 = uitab(sub_tg, 'Title', '  HRTF处理前  ');
             s2g = uigridlayout(sub2, [1 1]);
             s2g.Padding = [4 4 4 4];
             app.AxesWaveRaw = uiaxes(s2g);
-            app.AxesWaveRaw.Color = [0.98 0.98 0.98];
-            app.AxesWaveRaw.XColor = [0 0 0]; app.AxesWaveRaw.YColor = [0 0 0];
-            app.AxesWaveRaw.Title.Color = [0 0 0];
+            app.AxesWaveRaw.Color = [0.15 0.15 0.15];
+            app.AxesWaveRaw.XColor = [1 1 1]; app.AxesWaveRaw.YColor = [1 1 1];
+            app.AxesWaveRaw.Title.Color = [1 1 1];
             title(app.AxesWaveRaw, '请加载数据', 'FontSize', 12);
 
             % 标签页 3: ITD/ILD
@@ -246,9 +258,9 @@ classdef binaural_gui < matlab.apps.AppBase
             t3g = uigridlayout(tab3, [1 1]);
             t3g.Padding = [4 4 4 4];
             app.AxesAnal = uiaxes(t3g);
-            app.AxesAnal.Color = [0.98 0.98 0.98];
-            app.AxesAnal.XColor = [0 0 0]; app.AxesAnal.YColor = [0 0 0];
-            app.AxesAnal.Title.Color = [0 0 0];
+            app.AxesAnal.Color = [0.15 0.15 0.15];
+            app.AxesAnal.XColor = [1 1 1]; app.AxesAnal.YColor = [1 1 1];
+            app.AxesAnal.Title.Color = [1 1 1];
             title(app.AxesAnal, '请加载数据', 'FontSize', 12);
 
             % 标签页 4: 定位评估 (v3.0)
@@ -263,25 +275,25 @@ classdef binaural_gui < matlab.apps.AppBase
             app.AxesEvalDOA = uiaxes(t4g);
             app.AxesEvalDOA.Layout.Row = 1;
             app.AxesEvalDOA.Layout.Column = 1;
-            app.AxesEvalDOA.Color = [0.98 0.98 0.98];
-            app.AxesEvalDOA.XColor = [0 0 0]; app.AxesEvalDOA.YColor = [0 0 0];
-            app.AxesEvalDOA.Title.Color = [0 0 0];
+            app.AxesEvalDOA.Color = [0.15 0.15 0.15];
+            app.AxesEvalDOA.XColor = [1 1 1]; app.AxesEvalDOA.YColor = [1 1 1];
+            app.AxesEvalDOA.Title.Color = [1 1 1];
             title(app.AxesEvalDOA, 'DOA 轨迹对比', 'FontSize', 11, 'FontWeight', 'bold');
 
             app.AxesEvalErr = uiaxes(t4g);
             app.AxesEvalErr.Layout.Row = 1;
             app.AxesEvalErr.Layout.Column = 2;
-            app.AxesEvalErr.Color = [0.98 0.98 0.98];
-            app.AxesEvalErr.XColor = [0 0 0]; app.AxesEvalErr.YColor = [0 0 0];
-            app.AxesEvalErr.Title.Color = [0 0 0];
+            app.AxesEvalErr.Color = [0.15 0.15 0.15];
+            app.AxesEvalErr.XColor = [1 1 1]; app.AxesEvalErr.YColor = [1 1 1];
+            app.AxesEvalErr.Title.Color = [1 1 1];
             title(app.AxesEvalErr, '角度误差分布', 'FontSize', 11, 'FontWeight', 'bold');
 
             app.AxesEvalCM = uiaxes(t4g);
             app.AxesEvalCM.Layout.Row = 2;
             app.AxesEvalCM.Layout.Column = 1;
-            app.AxesEvalCM.Color = [0.98 0.98 0.98];
-            app.AxesEvalCM.XColor = [0 0 0]; app.AxesEvalCM.YColor = [0 0 0];
-            app.AxesEvalCM.Title.Color = [0 0 0];
+            app.AxesEvalCM.Color = [0.15 0.15 0.15];
+            app.AxesEvalCM.XColor = [1 1 1]; app.AxesEvalCM.YColor = [1 1 1];
+            app.AxesEvalCM.Title.Color = [1 1 1];
             title(app.AxesEvalCM, '混淆矩阵 (前-右/前-左/后-右/后-左)', 'FontSize', 11, 'FontWeight', 'bold');
 
             ep = uipanel(t4g, 'Title', ' 评估指标 ', ...
@@ -490,8 +502,11 @@ classdef binaural_gui < matlab.apps.AppBase
             app.RunBtn.Enable = 'off';
             drawnow;
 
-            cmd = sprintf('cd /d "%s" && python run.py "%s" --no-viz', ...
-                app.proj_root, scene_file);
+            % 提取 HRTF 模式 (取第一个词: analytical / parametric / measured)
+            hrtf_val = app.HrtfDrop.Value;
+            hrtf_mode = strtok(hrtf_val);
+            cmd = sprintf('cd /d "%s" && python run.py "%s" --no-viz --hrtf %s', ...
+                app.proj_root, scene_file, hrtf_mode);
             [exit_code, result] = system(cmd);
 
             app.RunBtn.Enable = 'on';
@@ -665,7 +680,7 @@ classdef binaural_gui < matlab.apps.AppBase
             axis(ax, 'equal');
             view(ax, 50, 28);
             rotate3d(ax, 'on');
-            grid(ax, 'on'); ax.GridAlpha = 0.12;
+            grid(ax, 'on'); ax.GridAlpha = 0.2;
             hold(ax, 'off');
         end
     end
@@ -758,7 +773,7 @@ classdef binaural_gui < matlab.apps.AppBase
             view(ax, 50, 28);
             rotate3d(ax, 'on');
             grid(ax, 'on');
-            ax.GridAlpha = 0.12;
+            ax.GridAlpha = 0.2;
             hold(ax, 'off');
         end
 
@@ -804,7 +819,7 @@ classdef binaural_gui < matlab.apps.AppBase
             if show_l && show_r
                 legend(ax, {'左耳', '右耳'}, 'Location', 'northeast', 'FontSize', 9);
             end
-            grid(ax, 'on'); ax.GridAlpha = 0.2;
+            grid(ax, 'on'); ax.GridAlpha = 0.25;
             hold(ax, 'off');
         end
 
@@ -835,7 +850,7 @@ classdef binaural_gui < matlab.apps.AppBase
             if show_l && show_r
                 legend(ax, {'左耳', '右耳'}, 'Location', 'northeast', 'FontSize', 9);
             end
-            grid(ax, 'on'); ax.GridAlpha = 0.2;
+            grid(ax, 'on'); ax.GridAlpha = 0.25;
             hold(ax, 'off');
         end
     end
@@ -898,7 +913,7 @@ classdef binaural_gui < matlab.apps.AppBase
             xlabel(ax, '时间 (s)');
             title(ax, 'ITD (绿色) / ILD (紫色) — 双耳定位线索随时间变化', ...
                 'FontSize', 12, 'FontWeight', 'bold');
-            grid(ax, 'on'); ax.GridAlpha = 0.2;
+            grid(ax, 'on'); ax.GridAlpha = 0.25;
         end
     end
 
@@ -1141,8 +1156,12 @@ classdef binaural_gui < matlab.apps.AppBase
 
         function on_speed(app, ~)
             if ~isvalid(app), return; end
-            app.anim_speed = round(app.SpeedSlider.Value);
-            app.SpeedVal.Text = sprintf('%dx', app.anim_speed);
+            app.anim_speed = app.SpeedSlider.Value;
+            if app.anim_speed >= 1
+                app.SpeedVal.Text = sprintf('%.0fx', app.anim_speed);
+            else
+                app.SpeedVal.Text = sprintf('%.1fx', app.anim_speed);
+            end
         end
     end
 end

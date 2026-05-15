@@ -64,11 +64,13 @@ def interactive_menu():
     run_scene(scene_path)
 
 
-def run_scene(scene_path):
+def run_scene(scene_path, hrtf_mode=None):
     """Run a single scene simulation with optional evaluation."""
     no_viz = "--no-viz" in sys.argv
 
     sim = BinauralSimulator(scene_path)
+    if hrtf_mode:
+        sim.cfg.microphone.hrtf_mode = hrtf_mode
     stereo, trajectory, loc_result, eval_metrics, stereo_raw = sim.run()
 
     scene_name = sim.cfg.name
@@ -183,7 +185,13 @@ def main():
         if not scene_path.exists():
             print(f"Error: scene file not found: {scene_path}")
             sys.exit(1)
-        run_scene(scene_path)
+        # Optional --hrtf override
+        hrtf_mode = None
+        if "--hrtf" in sys.argv:
+            idx = sys.argv.index("--hrtf")
+            if idx + 1 < len(sys.argv):
+                hrtf_mode = sys.argv[idx + 1]
+        run_scene(scene_path, hrtf_mode=hrtf_mode)
     else:
         # Interactive mode
         interactive_menu()
