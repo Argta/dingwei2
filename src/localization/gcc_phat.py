@@ -75,12 +75,32 @@ class GCCPHAT(LocalizationAlgorithm):
                 X_phat = np.divide(X, mag, where=mag > 1e-10)
                 X_phat[mag <= 1e-10] = 0
             X_phat[~fmask] = 0
+            # Narrowband detection: if one bin dominates, use phase method
+            fmask_bins = np.where(fmask)[0]
+            bin_mags = np.abs(X[fmask_bins])
+            total_mag = np.sum(bin_mags) + 1e-10
+            max_ratio = np.max(bin_mags) / total_mag
+            is_narrowband = max_ratio > 0.12
+
+            # Compute GCC unconditionally (detail_data needs it always)
             gcc = np.fft.irfft(X_phat, n=nfft)
-            # GCC zero-lag at index 0; negative lags wrap at end
-            search = np.concatenate([gcc[-self.max_lag:], gcc[:self.max_lag+1]])
-            peak_int = np.argmax(search)
-            peak_sub = _subsample_peak(search, peak_int)
-            itd_s = (peak_sub - self.max_lag) / self.fs
+
+            if is_narrowband and len(fmask_bins) > 0:
+                # Phase method: exact for pure tones, no multi-peak ambiguity
+                dom_idx = np.argmax(bin_mags)
+                dom_freq = float(freqs[fmask_bins][dom_idx])
+                phase_diff = np.angle(X[fmask_bins][dom_idx])
+                itd_s = phase_diff / (2.0 * np.pi * dom_freq)
+                peak_val = float(bin_mags[dom_idx])
+            else:
+                # GCC-PHAT IFFT: robust for broadband signals
+                search = np.concatenate([gcc[-self.max_lag:], gcc[:self.max_lag+1]])
+                peak_int = np.argmax(search)
+                peak_sub = _subsample_peak(search, peak_int)
+                itd_s = (peak_sub - self.max_lag) / self.fs
+                peak_val = float(search[peak_int])
+                dom_idx = np.argmax(bin_mags)
+                dom_freq = float(freqs[fmask_bins][dom_idx]) if len(fmask_bins) > 0 else 0.0
 
             # Energy gate: hold last valid ITD during silence
             frame_rms = np.sqrt(np.mean(left_w**2 + right_w**2))
@@ -89,12 +109,7 @@ class GCCPHAT(LocalizationAlgorithm):
             else:
                 last_valid_itd = itd_s
 
-            # Diagnostic values
-            peak_val = float(search[peak_int])
-            fmask_bins = np.where(fmask)[0]
-            bin_mags = np.abs(X[fmask_bins])
-            dom_idx = np.argmax(bin_mags)
-            dom_freq = float(freqs[fmask_bins][dom_idx]) if len(fmask_bins) > 0 else 0.0
+            # Diagnostic values (already computed above)
 
             fb_frame = np.column_stack([left_w, right_w])
             from .xcorr_itd import inverse_woodworth
@@ -121,6 +136,12 @@ class GCCPHAT(LocalizationAlgorithm):
                         lags > nfft // 2, lags - nfft, lags)
                     )(np.arange(nfft)) / self.fs * 1e6,
                 }
+
+        # Median filter: suppress GCC-PHAT periodic peak jumps (esp. pure tones)
+        from scipy.signal import medfilt
+        diag_itd = medfilt(diag_itd, kernel_size=5)
+        doa = medfilt(doa, kernel_size=5)
+        diag_lat = medfilt(diag_lat, kernel_size=5)
 
         result = LocalizationResult(
             doa_estimated=doa,
