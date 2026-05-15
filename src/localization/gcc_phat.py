@@ -68,18 +68,19 @@ class GCCPHAT(LocalizationAlgorithm):
             freqs = np.fft.rfftfreq(nfft, d=1.0 / self.fs)
             fmask = (freqs >= self.freq_range[0]) & (freqs <= self.freq_range[1])
 
-            # Raw cross-correlation: each frequency is weighted by
-            # its power |L[k]|*|R[k]| automatically via the correlation
-            # integral — no manual weighting or method switching needed.
-            xc = np.correlate(left_w, right_w, mode='full')
-            mid = len(xc) // 2
-            s0_xc = mid - self.max_lag
-            s1_xc = mid + self.max_lag + 1
-            search = xc[s0_xc:s1_xc]
+            # GCC-PHAT: normalize cross-spectrum → IFFT → time-domain peak
+            # Robust to HRTF spectral coloring (notches affect magnitude, not phase)
+            mag = np.abs(X)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                X_phat = np.divide(X, mag, where=mag > 1e-10)
+                X_phat[mag <= 1e-10] = 0
+            X_phat[~fmask] = 0
+            gcc = np.fft.irfft(X_phat, n=nfft)
+            # GCC zero-lag at index 0; negative lags wrap at end
+            search = np.concatenate([gcc[-self.max_lag:], gcc[:self.max_lag+1]])
             peak_int = np.argmax(search)
             peak_sub = _subsample_peak(search, peak_int)
-            peak_offset = peak_sub - self.max_lag
-            itd_s = peak_offset / self.fs
+            itd_s = (peak_sub - self.max_lag) / self.fs
 
             # Energy gate: hold last valid ITD during silence
             frame_rms = np.sqrt(np.mean(left_w**2 + right_w**2))
@@ -88,11 +89,11 @@ class GCCPHAT(LocalizationAlgorithm):
             else:
                 last_valid_itd = itd_s
 
-            # Diagnostic: correlation peak confidence and peak frequency
-            peak_val = float(search[peak_int])  # correlation peak height (confidence)
+            # Diagnostic values
+            peak_val = float(search[peak_int])
             fmask_bins = np.where(fmask)[0]
             bin_mags = np.abs(X[fmask_bins])
-            dom_idx = np.argmax(bin_mags)  # dominant frequency bin
+            dom_idx = np.argmax(bin_mags)
             dom_freq = float(freqs[fmask_bins][dom_idx]) if len(fmask_bins) > 0 else 0.0
 
             fb_frame = np.column_stack([left_w, right_w])
@@ -114,8 +115,11 @@ class GCCPHAT(LocalizationAlgorithm):
                     'left': left_w, 'right': right_w,
                     'freqs': freqs.copy(),
                     'spec_l': np.abs(L), 'spec_r': np.abs(R),
-                    'xcorr': xc,
-                    'xcorr_lag': (np.arange(len(xc)) - mid) / self.fs * 1e6,  # lags in us
+                    'xcorr': gcc,
+                    # irfft: index 0 = zero-lag, nfft/2+1..nfft-1 = negative lags (wrapped)
+                    'xcorr_lag': (lambda lags: np.where(
+                        lags > nfft // 2, lags - nfft, lags)
+                    )(np.arange(nfft)) / self.fs * 1e6,
                 }
 
         result = LocalizationResult(

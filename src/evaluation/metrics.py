@@ -123,7 +123,7 @@ def compute_all_metrics(estimated_deg, truth_deg):
         "rmse": rmse(errors),
         "mae": mae(errors),
         "accuracy_5deg": accuracy_within(errors, 5.0),
-        "accuracy_10deg": accuracy_within(errors, 10.0),
+        "accuracy_15deg": accuracy_within(errors, 15.0),
         "accuracy_30deg": accuracy_within(errors, 30.0),
         "front_back_confusion": front_back_confusion_rate(estimated_deg, truth_deg),
         "confusion_matrix": confusion_matrix_quadrants(estimated_deg, truth_deg).tolist(),

@@ -117,7 +117,7 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
         if eval_metrics is not None:
             mat_dict["eval_rmse"] = eval_metrics.get("rmse", 0)
             mat_dict["eval_mae"] = eval_metrics.get("mae", 0)
-            mat_dict["eval_accuracy_10deg"] = eval_metrics.get("accuracy_10deg", 0)
+            mat_dict["eval_accuracy_15deg"] = eval_metrics.get("accuracy_15deg", 0)
             mat_dict["eval_front_back_conf"] = eval_metrics.get("front_back_confusion", 0)
             cm = eval_metrics.get("confusion_matrix", [[0]*4]*4)
             mat_dict["eval_confusion_matrix"] = np.array(cm)

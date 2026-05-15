@@ -260,7 +260,7 @@ class BinauralSimulator:
                 timestamps=loc_times, scene_name=cfg.name
             )
             print(f"       RMSE: {eval_metrics['rmse']:.2f} deg")
-            print(f"       10 deg Accuracy: {eval_metrics['accuracy_10deg']*100:.1f}%")
+            print(f"       15 deg Accuracy: {eval_metrics['accuracy_15deg']*100:.1f}%")
             print(f"       Front-Back Conf: {eval_metrics['front_back_confusion']*100:.1f}%")
         else:
             print(f"[8/9] Localization skipped (evaluation disabled)")

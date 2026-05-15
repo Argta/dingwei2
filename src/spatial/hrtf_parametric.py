@@ -156,15 +156,17 @@ def process_binaural(signal_left, signal_right,
     right = apply_ild(right, azim_abs, fs, head_radius, right_is_ipsi)
 
     # 3. Pinna notch filters (applied to both ears)
+    # lfilter: single-pass avoids excessive notch depth that
+    # wipes out voice harmonics at notch frequencies
     notches = design_pinna_notches(elev, is_front, fs)
     for b, a in notches:
-        left = filtfilt(b, a, left).astype(np.float64)
-        right = filtfilt(b, a, right).astype(np.float64)
+        left = lfilter(b, a, left).astype(np.float64)
+        right = lfilter(b, a, right).astype(np.float64)
 
     # 4. Ear canal resonance (both ears)
     b_ec, a_ec = design_ear_canal_resonance(fs)
-    left = filtfilt(b_ec, a_ec, left).astype(np.float64)
-    right = filtfilt(b_ec, a_ec, right).astype(np.float64)
+    left = lfilter(b_ec, a_ec, left).astype(np.float64)
+    right = lfilter(b_ec, a_ec, right).astype(np.float64)
 
     # 5. Shoulder reflection (both ears)
     b_sh, a_sh = design_shoulder_filter(fs)

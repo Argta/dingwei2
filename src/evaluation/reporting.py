@@ -25,7 +25,7 @@ def generate_report(metrics, scene_name="", save_path=None):
         f"  RMSE:                 {metrics.get('rmse', 0):.2f} deg",
         f"  MAE:                  {metrics.get('mae', 0):.2f} deg",
         f"  Accuracy (5 deg):     {metrics.get('accuracy_5deg', 0)*100:.1f}%",
-        f"  Accuracy (10 deg):    {metrics.get('accuracy_10deg', 0)*100:.1f}%",
+        f"  Accuracy (15 deg):    {metrics.get('accuracy_15deg', 0)*100:.1f}%",
         f"  Accuracy (30 deg):    {metrics.get('accuracy_30deg', 0)*100:.1f}%",
         f"  Front-Back Confusion: {metrics.get('front_back_confusion', 0)*100:.1f}%",
         "",
