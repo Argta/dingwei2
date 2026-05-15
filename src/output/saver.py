@@ -89,6 +89,21 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
             mat_dict["doa_estimated"] = loc_result.doa_estimated
             mat_dict["loc_timestamps"] = loc_result.timestamps
             mat_dict["loc_method"] = loc_result.method
+            # Save localization diagnostics
+            if loc_result.itd_per_frame is not None:
+                mat_dict["loc_itd"] = loc_result.itd_per_frame
+                mat_dict["loc_lateral"] = loc_result.lateral_angle
+                mat_dict["loc_phase"] = loc_result.phase_mean
+                mat_dict["loc_freq"] = loc_result.freq_mean
+            # Single-frame diagnostic detail
+            if loc_result.diag_frame_left is not None:
+                mat_dict["diag_frame_l"] = loc_result.diag_frame_left
+                mat_dict["diag_frame_r"] = loc_result.diag_frame_right
+                mat_dict["diag_freqs"] = loc_result.diag_freqs
+                mat_dict["diag_spec_l"] = loc_result.diag_spec_left
+                mat_dict["diag_spec_r"] = loc_result.diag_spec_right
+                mat_dict["diag_xcorr"] = loc_result.diag_xphase
+                mat_dict["diag_xcorr_lag"] = loc_result.diag_xweight
 
             from src.localization import compute_truth_doa
             head_center = np.array(cfg.microphone.head_center)

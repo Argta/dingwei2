@@ -13,6 +13,19 @@ class LocalizationResult:
     frame_indices: Optional[np.ndarray] = None  # (M,) sample index of each frame
     confidence: Optional[np.ndarray] = None     # (M,) per-frame confidence score
     method: str = ""
+    # Diagnostic fields for debugging
+    itd_per_frame: Optional[np.ndarray] = None      # (M,) ITD in seconds
+    lateral_angle: Optional[np.ndarray] = None      # (M,) lateral angle [0,90] deg
+    phase_mean: Optional[np.ndarray] = None         # (M,) xcorr peak height (confidence)
+    freq_mean: Optional[np.ndarray] = None          # (M,) dominant frequency Hz
+    # Single-frame detail for step-by-step analysis
+    diag_frame_left: Optional[np.ndarray] = None    # (L,) bandpass-filtered left
+    diag_frame_right: Optional[np.ndarray] = None   # (L,) bandpass-filtered right
+    diag_freqs: Optional[np.ndarray] = None         # (K,) frequency bins
+    diag_spec_left: Optional[np.ndarray] = None     # (K,) |L| magnitude
+    diag_spec_right: Optional[np.ndarray] = None    # (K,) |R| magnitude
+    diag_xphase: Optional[np.ndarray] = None        # (Q,) cross-correlation function
+    diag_xweight: Optional[np.ndarray] = None       # (Q,) xcorr lag axis (us)
 
 
 class LocalizationAlgorithm:
