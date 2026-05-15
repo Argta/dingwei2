@@ -10,44 +10,24 @@ Reference:
 """
 
 import numpy as np
-from scipy.signal import butter, lfilter, filtfilt
+from scipy.signal import butter, filtfilt
 
 SPEED_OF_SOUND = 343.0
 
 
 # --- Azimuth computation ---
 
-def compute_azimuth(source_pos, ear_pos, head_center):
-    """Compute azimuth angle (radians) from ear's perspective.
+def compute_azimuth(source_pos, head_center):
+    """Compute horizontal azimuth from head center.
 
-    Positive azimuth = source is to the right of the ear.
-    0 = source is straight ahead (aligned with interaural axis).
+    0 = straight ahead (+y), positive = right, negative = left.
+    Uses atan2(x, y) for correct signed angle.
     """
     src = np.array(source_pos)
-    ear = np.array(ear_pos)
     head = np.array(head_center)
-
-    # Vector from ear to source
-    to_source = src - ear
-    # Interaural axis (left-to-right)
-    interaural = np.array([1.0, 0.0, 0.0])
-
-    # Horizontal projection
-    to_source_h = np.array([to_source[0], to_source[1], 0.0])
-    dist_h = np.linalg.norm(to_source_h)
-
-    if dist_h < 1e-6:
-        return 0.0
-
-    # Angle between interaural axis and horizontal source direction
-    cos_theta = np.dot(to_source_h, interaural) / dist_h
-    cos_theta = np.clip(cos_theta, -1.0, 1.0)
-    azimuth = np.arccos(cos_theta)
-
-    # Determine sign: positive if source is forward/right
-    # In standard coordinates: x = interaural (right = positive x)
-    # The azimuth from an ear is the angle of the source relative to that ear
-    return azimuth
+    rel = src - head
+    # atan2(x, y): x=interaural (right+), y=forward
+    return np.arctan2(rel[0], rel[1])
 
 
 # --- ITD: Woodworth spherical head model ---
@@ -68,7 +48,9 @@ def compute_itd(azimuth_rad: float, head_radius: float = 0.09,
         ITD in seconds (positive value)
     """
     theta = abs(azimuth_rad)
-    theta = min(theta, np.pi / 2)
+    # Fold back hemisphere: 135° -> 45° from median plane
+    if theta > np.pi / 2:
+        theta = np.pi - theta
     return (head_radius / c) * (theta + np.sin(theta))
 
 
@@ -140,6 +122,9 @@ def design_ild_filter(azimuth_rad: float, fs: int,
         (b, a) filter coefficients for a 1st-order lowpass filter
     """
     theta = abs(azimuth_rad)
+    # Fold back hemisphere: 135° -> 45° from median plane
+    if theta > np.pi / 2:
+        theta = np.pi - theta
     if theta < 0.05:
         return (np.array([1.0]), np.array([1.0]))  # No attenuation
 

@@ -13,15 +13,28 @@ from src.spatial.hrtf import (
 
 
 def test_azimuth_straight_ahead():
-    """Source directly ahead: azimuth should be ~pi/2."""
+    """Source directly ahead: azimuth = 0 (new head-center atan2 convention)."""
     source = [2.5, 5.0, 1.5]
-    left_ear = [2.41, 2.0, 1.5]
     head = [2.5, 2.0, 1.5]
-    az = compute_azimuth(source, left_ear, head)
-    # Source is straight ahead (along Y axis), perpendicular to interaural (X axis)
-    # azimuth = angle between interaural axis and source vector
-    # interaural is X axis, source is along Y => 90 degrees = pi/2
-    assert 1.4 < az < 1.7  # ~ pi/2
+    az = compute_azimuth(source, head)
+    # atan2(0, 3) = 0 — source is straight ahead
+    assert abs(az) < 0.01
+
+
+def test_azimuth_right():
+    """Source to the right: azimuth = pi/2."""
+    source = [5.0, 2.5, 1.5]
+    head = [2.5, 2.5, 1.5]
+    az = compute_azimuth(source, head)
+    assert 1.5 < az < 1.65  # ~ pi/2
+
+
+def test_azimuth_behind():
+    """Source directly behind: azimuth = pi (or -pi)."""
+    source = [2.5, 0.0, 1.5]
+    head = [2.5, 2.5, 1.5]
+    az = compute_azimuth(source, head)
+    assert abs(az) > 3.0  # ~ pi
 
 
 def test_itd_max_at_90_degrees():
@@ -37,6 +50,19 @@ def test_itd_zero_at_0_degrees():
     """Zero ITD when source is straight ahead."""
     itd = compute_itd(0.0)
     assert itd == 0.0
+
+
+def test_itd_zero_behind():
+    """Zero ITD when source is directly behind (median plane)."""
+    itd = compute_itd(np.pi)
+    assert itd < 1e-12
+
+
+def test_itd_back_hemisphere_folding():
+    """135 deg should give same ITD as 45 deg (both 45 deg from median plane)."""
+    itd_front = compute_itd(np.pi / 4)    # 45 deg front-right
+    itd_back = compute_itd(3 * np.pi / 4)  # 135 deg back-right
+    assert abs(itd_front - itd_back) < 1e-12
 
 
 def test_apply_itd():
@@ -67,8 +93,12 @@ def test_apply_ild():
 
 if __name__ == "__main__":
     test_azimuth_straight_ahead()
+    test_azimuth_right()
+    test_azimuth_behind()
     test_itd_max_at_90_degrees()
     test_itd_zero_at_0_degrees()
+    test_itd_zero_behind()
+    test_itd_back_hemisphere_folding()
     test_apply_itd()
     test_apply_ild()
     print("All binaural tests passed!")

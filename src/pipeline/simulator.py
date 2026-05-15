@@ -216,6 +216,11 @@ class BinauralSimulator:
         if peak > 0:
             left_out = left_out / peak * 0.95
             right_out = right_out / peak * 0.95
+        # Normalize raw signals too for fair waveform comparison
+        raw_peak = max(np.max(np.abs(raw_left)), np.max(np.abs(raw_right)))
+        if raw_peak > 0:
+            raw_left = raw_left / raw_peak * 0.95
+            raw_right = raw_right / raw_peak * 0.95
 
         stereo = np.column_stack([left_out, right_out])
 

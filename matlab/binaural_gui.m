@@ -857,14 +857,29 @@ classdef binaural_gui < matlab.apps.AppBase
             n_win = min(150, floor((n - win_len) / hop) + 1);
             max_lag = round(0.001 * fs);
 
+            % FFT size for GCC-PHAT
+            nfft = 2^nextpow2(2 * win_len);
+
             itd = zeros(1, n_win); ild = zeros(1, n_win); tv = zeros(1, n_win);
             for i = 1:n_win
                 w0 = (i-1)*hop + 1; w1 = min(w0+win_len-1, n);
                 seg_l = s(w0:w1,1); seg_r = s(w0:w1,2);
-                [xc, lags] = xcorr(seg_l, seg_r, max_lag, 'normalized');
-                [~, pk] = max(abs(xc));
-                itd(i) = lags(pk) / fs * 1000;
+
+                % ILD: energy ratio (always stable for any signal)
                 ild(i) = 10 * log10((sum(seg_l.^2)+1e-10) / (sum(seg_r.^2)+1e-10));
+
+                % GCC-PHAT for robust ITD
+                L = fft(seg_l .* hanning(win_len), nfft);
+                R = fft(seg_r .* hanning(win_len), nfft);
+                X = L .* conj(R);
+                X_phat = X ./ (abs(X) + 1e-10);
+                gcc = real(ifft(X_phat));
+
+                % Search peak in valid ITD range
+                search_region = [gcc(end-max_lag+1:end); gcc(1:max_lag+1)];
+                [~, pk] = max(search_region);
+                lag = pk - max_lag - 1;
+                itd(i) = lag / fs * 1000;  % ms, positive=right leads
                 tv(i) = (w0+w1)/2/fs;
             end
 

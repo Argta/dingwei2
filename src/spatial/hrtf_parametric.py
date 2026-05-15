@@ -138,23 +138,22 @@ def process_binaural(signal_left, signal_right,
     Returns:
         (left_out, right_out) processed signals
     """
-    # Compute azimuth (for ITD/ILD from Mode A)
-    azim_left = compute_azimuth(source_pos, left_ear_pos, head_center)
-    azim_right = compute_azimuth(source_pos, right_ear_pos, head_center)
+    # Azimuth from head center (0=ahead, +=right)
+    azimuth = compute_azimuth(source_pos, head_center)
+    azim_abs = abs(azimuth)
+    right_is_ipsi = (azimuth >= 0)
 
-    # Compute elevation and front/back
+    # Elevation and front/back
     elev = compute_elevation(source_pos, head_center)
     is_front = _is_front(source_pos, head_center)
 
-    left_is_ipsi = abs(azim_left) <= abs(azim_right)
-
     # 1. ITD
-    left = apply_itd(signal_left, azim_left, fs, head_radius, left_is_ipsi)
-    right = apply_itd(signal_right, azim_right, fs, head_radius, not left_is_ipsi)
+    left = apply_itd(signal_left, azim_abs, fs, head_radius, not right_is_ipsi)
+    right = apply_itd(signal_right, azim_abs, fs, head_radius, right_is_ipsi)
 
     # 2. ILD
-    left = apply_ild(left, azim_left, fs, head_radius, left_is_ipsi)
-    right = apply_ild(right, azim_right, fs, head_radius, not left_is_ipsi)
+    left = apply_ild(left, azim_abs, fs, head_radius, not right_is_ipsi)
+    right = apply_ild(right, azim_abs, fs, head_radius, right_is_ipsi)
 
     # 3. Pinna notch filters (applied to both ears)
     notches = design_pinna_notches(elev, is_front, fs)
