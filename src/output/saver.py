@@ -12,7 +12,8 @@ def _get_project_root():
 
 def save_results(stereo_signal, trajectory, scene_name, fs,
                  scene_config=None, results_dir=None,
-                 loc_result=None, eval_metrics=None):
+                 loc_result=None, eval_metrics=None,
+                 stereo_raw=None):
     """Save stereo WAV, NPZ metadata, MATLAB .mat file, and localization results.
 
     Args:
@@ -78,6 +79,10 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
             "motion_type": cfg.motion.type,
             "hrtf_mode": cfg.microphone.hrtf_mode,
         }
+
+        # Add raw (pre-HRTF) stereo for waveform comparison
+        if stereo_raw is not None:
+            mat_dict["stereo_raw"] = stereo_raw
 
         # Add localization results if available (v3.0)
         if loc_result is not None:

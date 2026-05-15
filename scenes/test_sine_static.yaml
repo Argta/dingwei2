@@ -1,0 +1,43 @@
+name: test_sine_static
+description: >
+  Test scene for localization algorithm optimization.
+  Static 1000Hz sine wave, 45 deg azimuth, 3 seconds.
+  Moderate absorption, low reflection for clean signal.
+
+room:
+  dimensions: [6, 5, 3]
+  absorption: 0.5
+  max_order: 2
+
+microphone:
+  head_center: [3.0, 2.5, 1.5]
+  head_radius: 0.09
+  hrtf_mode: analytical
+
+source:
+  generator: sine
+  duration: 3.0
+  sample_rate: 44100
+  frequency: 1000
+  amplitude: 0.8
+
+motion:
+  enabled: false
+  type: static
+  position: [4.5, 4.0, 1.5]
+
+output:
+  sample_rate: 44100
+  visualize: true
+
+noise:
+  enabled: false
+
+localization:
+  method: gcc_phat
+  frame_duration_ms: 50.0
+  frame_hop_ms: 25.0
+  freq_range: [300, 3000]
+
+evaluation:
+  enabled: true

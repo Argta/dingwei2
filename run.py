@@ -69,7 +69,7 @@ def run_scene(scene_path):
     no_viz = "--no-viz" in sys.argv
 
     sim = BinauralSimulator(scene_path)
-    stereo, trajectory, loc_result, eval_metrics = sim.run()
+    stereo, trajectory, loc_result, eval_metrics, stereo_raw = sim.run()
 
     scene_name = sim.cfg.name
     wav_path, npz_path, mat_path = save_results(
@@ -77,6 +77,7 @@ def run_scene(scene_path):
         scene_config=sim.cfg,
         loc_result=loc_result,
         eval_metrics=eval_metrics,
+        stereo_raw=stereo_raw,
     )
 
     if sim.cfg.output.visualize and not no_viz:

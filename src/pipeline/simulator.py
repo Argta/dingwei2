@@ -67,9 +67,11 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
     # RIR length: enough for a small room (46ms at 44100 = 2048 samples)
     rir_len = min(4096, fs // 20)
 
-    # Output buffer: source length + RIR tail
+    # Output buffers: source length + RIR tail
     out_left = np.zeros(total_len + rir_len + segment_len)
     out_right = np.zeros(total_len + rir_len + segment_len)
+    raw_left = np.zeros(total_len + rir_len + segment_len)
+    raw_right = np.zeros(total_len + rir_len + segment_len)
 
     # Hann window for overlap-add
     win = np.hanning(segment_len + 1)[:segment_len]
@@ -107,6 +109,12 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
         conv_l = conv_l[:c_len]
         conv_r = conv_r[:c_len]
 
+        # Accumulate raw (pre-HRTF) room signal
+        raw_end = min(s0 + len(conv_l), len(raw_left))
+        raw_contrib = raw_end - s0
+        raw_left[s0:raw_end] += conv_l[:raw_contrib]
+        raw_right[s0:raw_end] += conv_r[:raw_contrib]
+
         # Binaural HRTF (v3.0: mode-aware dispatcher)
         seg_l, seg_r = process_binaural(
             conv_l, conv_r,
@@ -128,7 +136,8 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
 
     # Trim to expected length (source + RIR tail)
     trim_len = total_len  # Keep same length as source for Doppler consistency
-    return out_left[:trim_len], out_right[:trim_len]
+    return (out_left[:trim_len], out_right[:trim_len],
+            raw_left[:trim_len], raw_right[:trim_len])
 
 
 class BinauralSimulator:
@@ -187,13 +196,14 @@ class BinauralSimulator:
         right_ear = np.array(mic.right_ear)
         head_center = np.array(mic.head_center)
 
-        left_out, right_out = _overlap_add(
+        left_out, right_out, raw_left, raw_right = _overlap_add(
             source_signal, trajectory,
             left_ear, right_ear, head_center, mic.head_radius,
             cfg.room, self.fs, n_segments,
             hrtf_mode=cfg.microphone.hrtf_mode,
             print_progress=True,
         )
+        stereo_raw = np.column_stack([raw_left, raw_right])
 
         # 5. Doppler effect
         print(f"[5/9] Applying Doppler effect...")
@@ -256,4 +266,4 @@ class BinauralSimulator:
         print(f"  Output: {stereo.shape} samples, "
               f"{stereo.shape[0]/self.fs:.2f}s stereo")
 
-        return stereo, trajectory, loc_result, eval_metrics
+        return stereo, trajectory, loc_result, eval_metrics, stereo_raw

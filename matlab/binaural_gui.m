@@ -42,6 +42,8 @@ classdef binaural_gui < matlab.apps.AppBase
         InfoText    matlab.ui.control.TextArea
         Axes3D      matlab.ui.control.UIAxes
         AxesWave    matlab.ui.control.UIAxes
+        AxesWaveRaw matlab.ui.control.UIAxes
+        WaveChannel matlab.ui.control.DropDown
         AxesAnal    matlab.ui.control.UIAxes
         AxesEvalDOA matlab.ui.control.UIAxes
         AxesEvalErr matlab.ui.control.UIAxes
@@ -208,15 +210,36 @@ classdef binaural_gui < matlab.apps.AppBase
             app.Axes3D.Title.Color = [0 0 0];
             title(app.Axes3D, '请加载数据', 'FontSize', 12);
 
-            % 标签页 2: 波形
+            % 标签页 2: 波形 (子页)
             tab2 = uitab(tabg, 'Title', '  波形  ');
-            t2g = uigridlayout(tab2, [1 1]);
-            t2g.Padding = [4 4 4 4];
-            app.AxesWave = uiaxes(t2g);
+            t2_wrap = uigridlayout(tab2, [2 1]);
+            t2_wrap.RowHeight = {28, '1x'};
+            t2_wrap.Padding = [4 2 2 4];
+            t2_wrap.RowSpacing = 2;
+            % 通道选择
+            app.WaveChannel = uidropdown(t2_wrap, ...
+                'Items', {'左右耳都显示', '只显示左耳', '只显示右耳'}, ...
+                'Value', '左右耳都显示', 'FontSize', 9, ...
+                'ValueChangedFcn', @(~,~) on_wave_channel(app));
+            sub_tg = uitabgroup(t2_wrap);
+            % 子页 2a: HRTF 处理后
+            sub1 = uitab(sub_tg, 'Title', '  HRTF处理后  ');
+            s1g = uigridlayout(sub1, [1 1]);
+            s1g.Padding = [4 4 4 4];
+            app.AxesWave = uiaxes(s1g);
             app.AxesWave.Color = [0.98 0.98 0.98];
             app.AxesWave.XColor = [0 0 0]; app.AxesWave.YColor = [0 0 0];
             app.AxesWave.Title.Color = [0 0 0];
             title(app.AxesWave, '请加载数据', 'FontSize', 12);
+            % 子页 2b: HRTF 处理前 (原始房间声学信号)
+            sub2 = uitab(sub_tg, 'Title', '  HRTF处理前  ');
+            s2g = uigridlayout(sub2, [1 1]);
+            s2g.Padding = [4 4 4 4];
+            app.AxesWaveRaw = uiaxes(s2g);
+            app.AxesWaveRaw.Color = [0.98 0.98 0.98];
+            app.AxesWaveRaw.XColor = [0 0 0]; app.AxesWaveRaw.YColor = [0 0 0];
+            app.AxesWaveRaw.Title.Color = [0 0 0];
+            title(app.AxesWaveRaw, '请加载数据', 'FontSize', 12);
 
             % 标签页 3: ITD/ILD
             tab3 = uitab(tabg, 'Title', '  定位线索  ');
@@ -558,8 +581,14 @@ classdef binaural_gui < matlab.apps.AppBase
             if isfield(raw, 'eval_front_back_conf'), app.eval_metrics.fb_confusion = double(raw.eval_front_back_conf(1)); end
             if isfield(raw, 'eval_confusion_matrix'), app.eval_metrics.cm = raw.eval_confusion_matrix; end
 
+            % 提取原始信号（HRTF处理前）
+            if isfield(raw, 'stereo_raw')
+                app.data.stereo_raw = raw.stereo_raw;
+            end
+
             render_3d(app);
             render_wave(app);
+            render_wave_raw(app);
             render_anal(app);
             render_eval(app);
             update_info(app);
@@ -760,13 +789,52 @@ classdef binaural_gui < matlab.apps.AppBase
 
             s = d.stereo_signal;
             t = (0:size(s,1)-1)' / d.fs;
-            plot(ax, t, s(:,1), 'Color', [0.1 0.35 0.9], 'LineWidth', 0.6);
-            plot(ax, t, s(:,2), 'Color', [0.9 0.2 0.2], 'LineWidth', 0.6);
+            ch = app.WaveChannel.Value;
+            show_l = contains(ch, '左') || contains(ch, '都');
+            show_r = contains(ch, '右') || contains(ch, '都');
+            if show_l
+                plot(ax, t, s(:,1), 'Color', [0.1 0.35 0.9], 'LineWidth', 0.6);
+            end
+            if show_r
+                plot(ax, t, s(:,2), 'Color', [0.9 0.2 0.2], 'LineWidth', 0.6);
+            end
             xlim(ax, [0 t(end)]); ylim(ax, [-1.05 1.05]);
             xlabel(ax, '时间 (s)'); ylabel(ax, '幅值');
-            title(ax, '双耳波形  —  蓝色: 左耳  |  红色: 右耳', ...
+            title(ax, ['双耳波形  —  ' ch], 'FontSize', 12, 'FontWeight', 'bold');
+            if show_l && show_r
+                legend(ax, {'左耳', '右耳'}, 'Location', 'northeast', 'FontSize', 9);
+            end
+            grid(ax, 'on'); ax.GridAlpha = 0.2;
+            hold(ax, 'off');
+        end
+
+        function render_wave_raw(app)
+            ax = app.AxesWaveRaw;
+            cla(ax); hold(ax, 'on');
+            d = app.data;
+            if isempty(d), return; end
+            if ~isfield(d, 'stereo_raw')
+                title(ax, 'HRTF处理前 — 无数据 (需重新运行仿真)', 'FontSize', 11);
+                hold(ax, 'off'); return;
+            end
+            s = d.stereo_raw;
+            t = (0:size(s,1)-1)' / d.fs;
+            ch = app.WaveChannel.Value;
+            show_l = contains(ch, '左') || contains(ch, '都');
+            show_r = contains(ch, '右') || contains(ch, '都');
+            if show_l
+                plot(ax, t, s(:,1), 'Color', [0.1 0.35 0.9], 'LineWidth', 0.6);
+            end
+            if show_r
+                plot(ax, t, s(:,2), 'Color', [0.9 0.2 0.2], 'LineWidth', 0.6);
+            end
+            xlim(ax, [0 t(end)]); ylim(ax, [-1.05 1.05]);
+            xlabel(ax, '时间 (s)'); ylabel(ax, '幅值');
+            title(ax, ['原始房间声学信号 — HRTF处理前  —  ' ch], ...
                 'FontSize', 12, 'FontWeight', 'bold');
-            legend(ax, {'左耳', '右耳'}, 'Location', 'northeast', 'FontSize', 9);
+            if show_l && show_r
+                legend(ax, {'左耳', '右耳'}, 'Location', 'northeast', 'FontSize', 9);
+            end
             grid(ax, 'on'); ax.GridAlpha = 0.2;
             hold(ax, 'off');
         end
@@ -1045,6 +1113,14 @@ classdef binaural_gui < matlab.apps.AppBase
             if ~isempty(app.data)
                 render_3d(app);
                 status(app, '动画已重置。', [0.3 0.3 0.3]);
+            end
+        end
+
+        function on_wave_channel(app)
+            if ~isvalid(app) || isempty(app.data), return; end
+            render_wave(app);
+            if isfield(app.data, 'stereo_raw')
+                render_wave_raw(app);
             end
         end
 
