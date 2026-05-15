@@ -45,6 +45,8 @@ classdef binaural_gui < matlab.apps.AppBase
         AxesWaveRaw matlab.ui.control.UIAxes
         WaveChannel matlab.ui.control.DropDown
         HrtfDrop    matlab.ui.control.DropDown
+        ItdZoom     matlab.ui.control.Slider
+        IldZoom     matlab.ui.control.Slider
         AxesAnal    matlab.ui.control.UIAxes
         AxesEvalDOA matlab.ui.control.UIAxes
         AxesEvalErr matlab.ui.control.UIAxes
@@ -255,13 +257,27 @@ classdef binaural_gui < matlab.apps.AppBase
 
             % 标签页 3: ITD/ILD
             tab3 = uitab(tabg, 'Title', '  定位线索  ');
-            t3g = uigridlayout(tab3, [1 1]);
-            t3g.Padding = [4 4 4 4];
+            t3g = uigridlayout(tab3, [2 1]);
+            t3g.RowHeight = {'1x', 40};
+            t3g.Padding = [4 4 2 4];
+            t3g.RowSpacing = 2;
             app.AxesAnal = uiaxes(t3g);
             app.AxesAnal.Color = [0.15 0.15 0.15];
             app.AxesAnal.XColor = [1 1 1]; app.AxesAnal.YColor = [1 1 1];
             app.AxesAnal.Title.Color = [1 1 1];
             title(app.AxesAnal, '请加载数据', 'FontSize', 12);
+            % ITD / ILD 缩放控制
+            zoom_g = uigridlayout(t3g, [1 4]);
+            zoom_g.ColumnWidth = {60, '1x', 60, '1x'};
+            zoom_g.Padding = [2 0 2 0]; zoom_g.ColumnSpacing = 4;
+            uilabel(zoom_g, 'Text', 'ITD±ms:', 'FontSize', 8, ...
+                'FontColor', [0.1 0.6 0.25], 'HorizontalAlignment', 'right');
+            app.ItdZoom = uislider(zoom_g, 'Limits', [0.1 3], 'Value', 1.2, ...
+                'ValueChangedFcn', @(~,~) on_anal_zoom(app));
+            uilabel(zoom_g, 'Text', 'ILD±dB:', 'FontSize', 8, ...
+                'FontColor', [0.65 0.1 0.55], 'HorizontalAlignment', 'right');
+            app.IldZoom = uislider(zoom_g, 'Limits', [1 30], 'Value', 15, ...
+                'ValueChangedFcn', @(~,~) on_anal_zoom(app));
 
             % 标签页 4: 定位评估 (v3.0)
             tab4 = uitab(tabg, 'Title', '  定位评估  ');
@@ -903,11 +919,14 @@ classdef binaural_gui < matlab.apps.AppBase
             yyaxis(ax, 'left');
             plot(ax, tv, itd, '-', 'Color', [0.1 0.6 0.25], 'LineWidth', 1.5);
             ylabel(ax, 'ITD (ms)');
-            ylim(ax, [-1.2 1.2]);
+            itd_r = app.ItdZoom.Value;
+            ylim(ax, [-itd_r itd_r]);
 
             yyaxis(ax, 'right');
             plot(ax, tv, ild, '-', 'Color', [0.65 0.1 0.55], 'LineWidth', 1.5);
             ylabel(ax, 'ILD (dB)');
+            ild_r = app.IldZoom.Value;
+            ylim(ax, [-ild_r ild_r]);
 
             xlim(ax, [0 n/fs]);
             xlabel(ax, '时间 (s)');
@@ -1122,7 +1141,7 @@ classdef binaural_gui < matlab.apps.AppBase
             yl = ylim(app.AxesWave);
             try delete(app.h_wave_cur); catch; end
             app.h_wave_cur = plot(app.AxesWave, [tc tc], yl, ...
-                'k-', 'LineWidth', 1.5);
+                'w-', 'LineWidth', 1.5);
             hold(app.AxesWave, 'off');
 
             hold(app.AxesAnal, 'on');
@@ -1130,7 +1149,7 @@ classdef binaural_gui < matlab.apps.AppBase
             yl2 = ylim(app.AxesAnal);
             try delete(app.h_anal_cur); catch; end
             app.h_anal_cur = plot(app.AxesAnal, [tc tc], yl2, ...
-                'k-', 'LineWidth', 1.5);
+                'w-', 'LineWidth', 1.5);
             hold(app.AxesAnal, 'off');
 
             if idx >= n, app.anim_idx = 1; end
@@ -1152,6 +1171,15 @@ classdef binaural_gui < matlab.apps.AppBase
             if isfield(app.data, 'stereo_raw')
                 render_wave_raw(app);
             end
+        end
+
+        function on_anal_zoom(app)
+            if ~isvalid(app) || isempty(app.data), return; end
+            ax = app.AxesAnal;
+            yyaxis(ax, 'left');
+            ylim(ax, [-app.ItdZoom.Value app.ItdZoom.Value]);
+            yyaxis(ax, 'right');
+            ylim(ax, [-app.IldZoom.Value app.IldZoom.Value]);
         end
 
         function on_speed(app, ~)
