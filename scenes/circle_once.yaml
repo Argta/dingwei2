@@ -15,7 +15,7 @@ microphone:
 
 source:
   generator: human_voice
-  duration: 3.0
+  duration: 6.5
   sample_rate: 44100
 
 motion:
@@ -23,7 +23,7 @@ motion:
   type: circle
   center: [4.0, 4.0, 1.5]
   radius: 2.0
-  speed: 4.2
+  speed: 2.0
 
 output:
   sample_rate: 44100
@@ -37,6 +37,7 @@ localization:
   frame_duration_ms: 50.0
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
+  fb_mode: auto
 
 evaluation:
   enabled: true

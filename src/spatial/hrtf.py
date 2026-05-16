@@ -17,6 +17,16 @@ SPEED_OF_SOUND = 343.0
 
 # --- Azimuth computation ---
 
+def compute_ild_gain(azimuth_rad: float) -> float:
+    """Broadband ILD attenuation for contralateral ear.
+    1.0 at 0°, ~0.4 at 90°.
+    """
+    theta = abs(azimuth_rad)
+    if theta > np.pi / 2:
+        theta = np.pi - theta
+    return 1.0 - 0.6 * np.sin(theta)**2
+
+
 def compute_azimuth(source_pos, head_center):
     """Compute horizontal azimuth from head center.
 
@@ -54,50 +64,42 @@ def compute_itd(azimuth_rad: float, head_radius: float = 0.09,
     return (head_radius / c) * (theta + np.sin(theta))
 
 
-def apply_itd(signal: np.ndarray, azimuth_rad: float, fs: int,
-              head_radius: float = 0.09, is_ipsilateral: bool = True) -> np.ndarray:
-    """Apply ITD delay to a signal.
+def apply_itd(signal: np.ndarray, itd_or_azimuth: float, fs: int,
+              head_radius: float = 0.09, is_ipsilateral: bool = True,
+              direct_itd: bool = False, blend: float = None) -> np.ndarray:
+    """Apply ITD via frequency-domain phase shift.
 
     Args:
-        signal: 1-D input signal
-        azimuth_rad: Source azimuth from this ear's perspective
-        fs: Sample rate
-        head_radius: Head radius in meters
-        is_ipsilateral: True = this is the near ear (minimal delay),
-                        False = this is the far ear (full ITD delay)
-
-    Returns:
-        Delayed signal (same length)
+        itd_or_azimuth: ITD in seconds (if direct_itd=True) or azimuth in radians
+        direct_itd: if True, first arg is ITD seconds (not azimuth)
+        blend: if provided, applies blend*ITD delay (overrides is_ipsilateral)
     """
-    itd_seconds = compute_itd(azimuth_rad, head_radius)
-
-    if is_ipsilateral:
-        # Near ear: no delay
+    if blend is not None:
+        if blend < 1e-6:
+            return signal
+    elif is_ipsilateral:
         return signal
 
-    # Far ear: fractional delay via windowed sinc interpolation
-    delay_samples = itd_seconds * fs
+    if direct_itd:
+        itd_s = itd_or_azimuth
+    else:
+        itd_s = compute_itd(itd_or_azimuth, head_radius)
 
-    if delay_samples < 0.5:
-        return signal  # negligible delay
+    if blend is not None:
+        itd_s *= blend
 
-    # Use linear interpolation for sub-sample delay
-    integer_delay = int(np.floor(delay_samples))
-    frac = delay_samples - integer_delay
+    if itd_s < 1e-6:
+        return signal
 
-    delayed = np.zeros_like(signal)
-    if integer_delay == 0:
-        delayed[:] = signal[:]
-    elif integer_delay < len(signal):
-        delayed[integer_delay:] = signal[:-integer_delay]
-
-    if frac > 1e-6:
-        # Fractional sample via linear interpolation
-        delayed_frac = np.zeros_like(signal)
-        delayed_frac[:-1] = delayed[1:]
-        delayed = delayed * (1 - frac) + delayed_frac * frac
-
-    return delayed
+    n = len(signal)
+    nfft = 1
+    while nfft < n:
+        nfft *= 2
+    X = np.fft.rfft(signal, n=nfft)
+    freqs = np.fft.rfftfreq(nfft, d=1.0 / fs)
+    phase_shift = -2j * np.pi * freqs * itd_s  # negative = delay
+    X *= np.exp(phase_shift)
+    return np.fft.irfft(X, n=nfft)[:n].astype(np.float64)
 
 
 # --- ILD: Rayleigh spherical head shadow ---
@@ -160,15 +162,8 @@ def apply_ild(signal: np.ndarray, azimuth_rad: float, fs: int,
     """
     if is_ipsilateral:
         return signal
-
-    # Broadband attenuation: real head shadow ~-10dB at 90° for rigid sphere
     theta = abs(azimuth_rad)
     if theta > np.pi / 2:
         theta = np.pi - theta
-    broadband_gain = 1.0 - 0.6 * np.sin(theta)**2  # 1.0 at 0°, ~0.4 at 90°
-
-    b, a = design_ild_filter(azimuth_rad, fs, head_radius)
-    if len(a) > 1:
-        signal = filtfilt(b, a, signal).astype(np.float64)
-
+    broadband_gain = 1.0 - 0.6 * np.sin(theta)**2
     return (signal * broadband_gain).astype(np.float64)

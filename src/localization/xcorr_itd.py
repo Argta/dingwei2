@@ -1,4 +1,4 @@
-"""Baseline localization: time-domain cross-correlation ITD → DOA."""
+"""Baseline localization: time-domain cross-correlation ITD -> DOA."""
 
 import numpy as np
 from scipy.signal import butter, sosfilt
@@ -8,47 +8,32 @@ from .base import LocalizationAlgorithm, LocalizationResult
 
 SPEED_OF_SOUND = 343.0
 
+# Per-run front/back state (reset via _reset_fb_tracker)
+_fb_peak = None
+_fb_state = False
+
+
+def _reset_fb_tracker():
+    global _fb_peak, _fb_state
+    _fb_peak = None
+    _fb_state = False
+
 
 def _subsample_peak(x, peak_idx):
-    """Parabolic interpolation for sub-sample peak refinement.
-
-    Fits a parabola to x[peak_idx-1], x[peak_idx], x[peak_idx+1]
-    and returns the sub-sample offset from peak_idx.
-
-    Returns:
-        offset in samples (fractional, added to peak_idx for true peak)
-    """
     if peak_idx <= 0 or peak_idx >= len(x) - 1:
         return float(peak_idx)
     y0, y1, y2 = x[peak_idx - 1], x[peak_idx], x[peak_idx + 1]
     denom = 2 * (2 * y1 - y0 - y2)
     if abs(denom) < 1e-12:
         return float(peak_idx)
-    offset = (y0 - y2) / denom
-    return float(peak_idx) + offset
+    return float(peak_idx) + (y0 - y2) / denom
 
 
 def inverse_woodworth(itd_s, head_radius=0.09, c=SPEED_OF_SOUND):
-    """Inverse Woodworth formula via bisection: ITD → lateral angle.
-
-    Woodworth: ITD = (a/c) * (θ + sin(θ))  for θ in [0, π/2]
-    Maximum ITD at θ=π/2: (a/c) * (π/2 + 1) ≈ 0.67ms for a=0.09m.
-
-    Args:
-        itd_s: absolute ITD in seconds (scalar or array)
-        head_radius: head radius in meters
-        c: speed of sound in m/s
-
-    Returns:
-        Lateral angle in radians [0, π/2]
-    """
     scalar = np.isscalar(itd_s)
     itd = np.atleast_1d(np.array(itd_s, dtype=np.float64))
     max_itd = (head_radius / c) * (np.pi / 2.0 + 1.0)
-    # Clamp to valid range
     itd = np.clip(np.abs(itd), 0, max_itd * 0.999)
-
-    # Bisection: f(θ) = (a/c)*(θ + sinθ) - ITD = 0
     lo = np.zeros_like(itd)
     hi = np.full_like(itd, np.pi / 2.0)
     for _ in range(20):
@@ -56,84 +41,55 @@ def inverse_woodworth(itd_s, head_radius=0.09, c=SPEED_OF_SOUND):
         f_mid = (head_radius / c) * (mid + np.sin(mid)) - itd
         lo = np.where(f_mid < 0, mid, lo)
         hi = np.where(f_mid >= 0, mid, hi)
-
     result = (lo + hi) / 2.0
     return float(result[0]) if scalar else result
 
 
 def itd_to_azimuth(itd_seconds, head_radius=0.09, stereo_frame=None,
-                   fs=None, freq_range=None, lateral_override=None):
-    """Convert ITD to full azimuth [-180°, 180°].
-
-    Step 1: ITD → lateral angle [0, 90°] via inverse Woodworth (bisection).
-    Step 2: Sign from ITD (negative=left, positive=right).
-    Step 3: Front/back disambiguation using spectral energy ratio when available.
-
-    If lateral_override is provided, skip steps 1-2 and use it directly.
-    """
+                   fs=None, freq_range=None, lateral_override=None,
+                   fb_fullband=None, prev_doa=None):
     if lateral_override is not None:
-        azimuth = float(lateral_override)
+        raw_az = float(lateral_override)
     else:
         lateral = inverse_woodworth(abs(itd_seconds), head_radius)
         lateral_deg = np.rad2deg(lateral)
         sign = -1 if itd_seconds < 0 else 1
-        azimuth = sign * lateral_deg
+        raw_az = sign * lateral_deg
 
-    # Front/back disambiguation
-    if stereo_frame is not None and fs is not None:
-        if _is_behind(stereo_frame, fs, freq_range):
-            if azimuth >= 0:
-                azimuth = 180.0 - azimuth
-            else:
-                azimuth = -180.0 - azimuth
+    # Frame-to-frame continuity
+    if raw_az >= 0:
+        flipped = 180.0 - raw_az
+    else:
+        flipped = -180.0 - raw_az
 
-    return azimuth
+    if prev_doa is not None:
+        d_raw = abs(((raw_az - prev_doa + 540) % 360) - 180)
+        d_flip = abs(((flipped - prev_doa + 540) % 360) - 180)
+        return flipped if d_flip < d_raw else raw_az
+    else:
+        return raw_az
 
 
 def _is_behind(stereo_frame, fs, freq_range=None):
-    """Heuristic: guess if source is behind using ILD asymmetry.
-
-    Front-facing ears pick up more front energy. Back sources have
-    slightly different ILD pattern due to pinna orientation.
-    Without pinna cues (Mode A), this is a weak guess.
-    """
     if freq_range is None:
         freq_range = (300, 3000)
-
-    left = stereo_frame[:, 0]
-    right = stereo_frame[:, 1]
-
-    # Energy in mid vs high band
+    left = stereo_frame[:, 0]; right = stereo_frame[:, 1]
     nyq = fs / 2
     lo_cut = min(freq_range[1] / nyq, 0.95)
     hi_cut = min(4000.0 / nyq, 0.95)
-
-    if hi_cut > lo_cut:
-        from scipy.signal import butter, sosfilt
-        sos_lo = butter(2, lo_cut, btype="lowpass", output="sos")
-        sos_hi = butter(2, [lo_cut, hi_cut], btype="bandpass", output="sos")
-
-        left_lo = sosfilt(sos_lo, left)
-        right_lo = sosfilt(sos_lo, right)
-        left_hi = sosfilt(sos_hi, left)
-        right_hi = sosfilt(sos_hi, right)
-
-        # ILD in high band vs low band: asymmetry hints at front/back
-        ild_lo = 10 * np.log10((np.sum(left_lo**2) + 1e-10) /
-                                (np.sum(right_lo**2) + 1e-10))
-        ild_hi = 10 * np.log10((np.sum(left_hi**2) + 1e-10) /
-                                (np.sum(right_hi**2) + 1e-10))
-
-        # Back sources have weaker HF ILD asymmetry
-        ild_diff = abs(ild_hi) - abs(ild_lo)
-        return ild_diff < -2.0  # heuristic threshold
-
-    return False
+    if hi_cut <= lo_cut:
+        return False
+    from scipy.signal import butter, sosfilt
+    sos_lo = butter(2, lo_cut, btype='lowpass', output='sos')
+    sos_hi = butter(2, [lo_cut, hi_cut], btype='bandpass', output='sos')
+    left_lo = sosfilt(sos_lo, left); right_lo = sosfilt(sos_lo, right)
+    left_hi = sosfilt(sos_hi, left); right_hi = sosfilt(sos_hi, right)
+    ild_lo = 10 * np.log10((np.sum(left_lo**2) + 1e-10) / (np.sum(right_lo**2) + 1e-10))
+    ild_hi = 10 * np.log10((np.sum(left_hi**2) + 1e-10) / (np.sum(right_hi**2) + 1e-10))
+    return abs(ild_hi) - abs(ild_lo) < -2.0
 
 
 class XCorrITD(LocalizationAlgorithm):
-    """ITD-based DOA estimation via time-domain cross-correlation."""
-
     def __init__(self, fs: int, frame_duration_ms: float = 50.0,
                  frame_hop_ms: float = 25.0,
                  max_itd_ms: float = 1.0,
@@ -174,12 +130,13 @@ class XCorrITD(LocalizationAlgorithm):
             peak_offset = peak_sub - self.max_lag
             itd_s = peak_offset / self.fs
 
-            # Pass filtered frame for front/back check
             fb_frame = np.column_stack([left, right])
+            fb_fullband = np.column_stack([frame[:, 0], frame[:, 1]])
             doa[idx] = itd_to_azimuth(
                 itd_s, self.head_radius,
                 stereo_frame=fb_frame, fs=self.fs,
                 freq_range=self.freq_range,
+                fb_fullband=fb_fullband,
             )
             times[idx] = center / self.fs
 
@@ -191,7 +148,6 @@ class XCorrITD(LocalizationAlgorithm):
 
 
 def _bandpass(signal, fs, freq_range):
-    """Apply bandpass filter to extract localization-relevant frequencies."""
     low, high = freq_range
     nyq = fs / 2
     if low >= nyq or high <= 0:
@@ -200,6 +156,5 @@ def _bandpass(signal, fs, freq_range):
     high_norm = min(high / nyq, 0.99)
     if high_norm <= low_norm:
         return signal
-
     sos = butter(4, [low_norm, high_norm], btype="bandpass", output="sos")
     return sosfilt(sos, signal)

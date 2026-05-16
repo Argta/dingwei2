@@ -9,7 +9,7 @@ import numpy as np
 from scipy.signal import butter, sosfilt
 
 from .base import LocalizationAlgorithm, LocalizationResult
-from .xcorr_itd import itd_to_azimuth, _subsample_peak
+from .xcorr_itd import itd_to_azimuth, _subsample_peak, _reset_fb_tracker
 
 
 class GCCPHAT(LocalizationAlgorithm):
@@ -23,8 +23,8 @@ class GCCPHAT(LocalizationAlgorithm):
         super().__init__(fs, frame_duration_ms, frame_hop_ms)
         self.max_lag = int(max_itd_ms / 1000.0 * fs)
         self.head_radius = head_radius
-        self.itd_band = (300, 3000)   # wide band for sharp correlation peak
-        self.ild_band = (2000, 4000)  # strongest head shadow, clean of notches
+        self.itd_band = (300, 3000)
+        self.ild_band = (2000, 4000)
 
         # Pre-design filters
         nyq = fs / 2
@@ -42,6 +42,7 @@ class GCCPHAT(LocalizationAlgorithm):
 
     def localize(self, stereo: np.ndarray,
                  stereo_raw: np.ndarray = None) -> LocalizationResult:
+        _reset_fb_tracker()
         n_frames = self.n_frames(len(stereo))
         if n_frames == 0:
             return LocalizationResult(doa_estimated=np.array([]),
@@ -86,7 +87,7 @@ class GCCPHAT(LocalizationAlgorithm):
             itd_bins = np.where(fmask_itd)[0]
             itd_mags = np.abs(X[itd_bins])
             max_ratio = np.max(itd_mags) / (np.sum(itd_mags) + 1e-10)
-            is_narrow = max_ratio > 0.15 and len(itd_bins) > 0
+            is_narrow = False  # TODO: re-calibrate threshold for head-center RIR
 
             if is_narrow:
                 dom_idx = np.argmax(itd_mags)
@@ -111,20 +112,16 @@ class GCCPHAT(LocalizationAlgorithm):
 
             from .xcorr_itd import inverse_woodworth
             lateral_itd = np.rad2deg(inverse_woodworth(abs(itd_s), self.head_radius))
-            sign = -1 if itd_s < 0 else 1
 
-            # ── ILD: dual-band ratio on raw signal (clean of notch artifacts) ──
-            if stereo_raw is not None and frame_start + self.frame_len <= len(stereo_raw):
-                raw_f = stereo_raw[frame_start:frame_start + self.frame_len]
-                l_raw = raw_f[:, 0] * win; r_raw = raw_f[:, 1] * win
-            else:
-                l_raw = frame[:, 0] * win; r_raw = frame[:, 1] * win
-
-            l_hf = sosfilt(self.sos_ild, l_raw); r_hf = sosfilt(self.sos_ild, r_raw)
-            l_lf = sosfilt(self.sos_ild_lf, l_raw)
-            r_lf = sosfilt(self.sos_ild_lf, r_raw)
+            # ── ILD from processed signal ──
+            l_hf = sosfilt(self.sos_ild, frame[:, 0] * win)
+            r_hf = sosfilt(self.sos_ild, frame[:, 1] * win)
+            l_lf = sosfilt(self.sos_ild_lf, frame[:, 0] * win)
+            r_lf = sosfilt(self.sos_ild_lf, frame[:, 1] * win)
             ild_hf = 10 * np.log10((np.sum(l_hf**2) + 1e-10) / (np.sum(r_hf**2) + 1e-10))
             ild_lf = 10 * np.log10((np.sum(l_lf**2) + 1e-10) / (np.sum(r_lf**2) + 1e-10))
+            # ILD determines left/right (ITD sign unreliable near 0° OLA crossing)
+            sign = -1 if ild_hf > 0 else 1
             # Ratio LF/HF monotonic near 90°: HF saturates early, LF rises late
             ild_ratio = np.clip(np.abs(ild_lf) / (np.abs(ild_hf) + 1e-10), 0, 1)
             theta_ild = 60.0 + ild_ratio * 30.0
@@ -136,19 +133,28 @@ class GCCPHAT(LocalizationAlgorithm):
                 lateral_fused = lateral_itd
 
             doa_fused = sign * lateral_fused
+            # ITD-band frame for DOA; full-band frame for pinna front/back detection
             fb_frame = np.column_stack([l_itd, r_itd])
+            fb_fullband = np.column_stack([frame[:, 0] * win, frame[:, 1] * win])
 
+            prev = None if idx == 0 else doa[idx - 1]
             doa[idx] = itd_to_azimuth(itd_s, self.head_radius,
                                        stereo_frame=fb_frame, fs=self.fs,
                                        freq_range=self.itd_band,
-                                       lateral_override=doa_fused)
+                                       lateral_override=doa_fused,
+                                       fb_fullband=fb_fullband,
+                                       prev_doa=prev)
             doa_itd[idx] = itd_to_azimuth(itd_s, self.head_radius,
                                            stereo_frame=fb_frame, fs=self.fs,
-                                           freq_range=self.itd_band)
+                                           freq_range=self.itd_band,
+                                           fb_fullband=fb_fullband,
+                                           prev_doa=prev)
             doa_ild[idx] = itd_to_azimuth(itd_s, self.head_radius,
                                            stereo_frame=fb_frame, fs=self.fs,
                                            freq_range=self.itd_band,
-                                           lateral_override=sign * theta_ild)
+                                           lateral_override=sign * theta_ild,
+                                           fb_fullband=fb_fullband,
+                                           prev_doa=prev)
             times[idx] = center / self.fs
             diag_itd[idx] = itd_s
             diag_lat[idx] = sign * lateral_fused
