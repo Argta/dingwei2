@@ -80,6 +80,10 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
             "hrtf_mode": cfg.microphone.hrtf_mode,
         }
 
+        # Head yaw trajectory for GUI diagnostics
+        if hasattr(cfg, '_head_yaw_traj'):
+            mat_dict["head_yaw_deg"] = cfg._head_yaw_traj
+
         # Add raw (pre-HRTF) stereo for waveform comparison
         if stereo_raw is not None:
             mat_dict["stereo_raw"] = stereo_raw
@@ -109,7 +113,10 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
 
             from src.localization import compute_truth_doa
             head_center = np.array(cfg.microphone.head_center)
-            truth_doa = compute_truth_doa(trajectory, head_center)
+            traj_for_truth = getattr(cfg, '_traj_local', None)
+            if traj_for_truth is None:
+                traj_for_truth = trajectory
+            truth_doa = compute_truth_doa(traj_for_truth, head_center)
             loc_times = loc_result.timestamps
             truth_indices = np.clip(
                 (loc_times * fs).astype(int), 0, len(truth_doa) - 1

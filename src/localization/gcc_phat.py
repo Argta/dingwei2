@@ -19,12 +19,16 @@ class GCCPHAT(LocalizationAlgorithm):
                  frame_hop_ms: float = 25.0,
                  max_itd_ms: float = 1.0,
                  head_radius: float = 0.09,
-                 freq_range: tuple = None):
+                 freq_range: tuple = None,
+                 head_yaw_speed: float = 0.0,
+                 active_head: bool = False):
         super().__init__(fs, frame_duration_ms, frame_hop_ms)
         self.max_lag = int(max_itd_ms / 1000.0 * fs)
         self.head_radius = head_radius
         self.itd_band = (300, 3000)
         self.ild_band = (2000, 4000)
+        self.head_yaw_speed = head_yaw_speed
+        self.active_head = active_head
 
         # Pre-design filters
         nyq = fs / 2
@@ -59,6 +63,11 @@ class GCCPHAT(LocalizationAlgorithm):
         nfft = 1
         while nfft < 2 * self.frame_len:
             nfft *= 2
+
+        # Active head analysis state
+        fb_determined = not self.active_head  # skip if disabled
+        is_back = False
+        ild_early = []; itd_rotate = []
 
         for idx, (frame, center) in enumerate(self._make_frames(stereo)):
             win = np.hanning(self.frame_len)
@@ -137,13 +146,32 @@ class GCCPHAT(LocalizationAlgorithm):
             fb_frame = np.column_stack([l_itd, r_itd])
             fb_fullband = np.column_stack([frame[:, 0] * win, frame[:, 1] * win])
 
+            # Active head: determine FB during rotation phase
+            if not fb_determined:
+                if idx < 4:                    # 0-0.1s: ILD collection
+                    ild_early.append(float(ild_hf))
+                elif 4 <= idx < 20:            # 0.1-0.5s: ITD slope (60deg/s)
+                    itd_rotate.append(float(itd_s))
+                if idx == 20 and len(itd_rotate) > 8:
+                    source_left = np.mean(ild_early) > 0
+                    t_rot = np.arange(len(itd_rotate)) * self.frame_hop / self.fs
+                    slope = np.polyfit(t_rot, itd_rotate, 1)[0]
+                    # Head rotates RIGHT. Source LEFT = away from source → flip sign
+                    if source_left:
+                        slope = -slope
+                    # negative slope = ITD decreasing = source approaches midline = FRONT
+                    is_back = slope > 0
+                    fb_determined = True
+
             prev = None if idx == 0 else doa[idx - 1]
             doa[idx] = itd_to_azimuth(itd_s, self.head_radius,
                                        stereo_frame=fb_frame, fs=self.fs,
                                        freq_range=self.itd_band,
                                        lateral_override=doa_fused,
                                        fb_fullband=fb_fullband,
-                                       prev_doa=prev)
+                                       prev_doa=prev,
+                                       fb_active=fb_determined,
+                                       fb_is_back=is_back)
             doa_itd[idx] = itd_to_azimuth(itd_s, self.head_radius,
                                            stereo_frame=fb_frame, fs=self.fs,
                                            freq_range=self.itd_band,

@@ -10,7 +10,9 @@ from .srp_phat import SRPPHAT
 def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
                      frame_hop_ms: float = 25.0,
                      head_radius: float = 0.09,
-                     freq_range: tuple = None) -> LocalizationAlgorithm:
+                     freq_range: tuple = None,
+                     head_yaw_speed: float = 0.0,
+                     active_head: bool = False) -> LocalizationAlgorithm:
     """Factory function to create a localization algorithm.
 
     Args:
@@ -35,7 +37,8 @@ def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
                          f"Choose from {list(methods.keys())}")
 
     kwargs = dict(fs=fs, frame_duration_ms=frame_duration_ms,
-                  frame_hop_ms=frame_hop_ms, head_radius=head_radius)
+                  frame_hop_ms=frame_hop_ms, head_radius=head_radius,
+                  head_yaw_speed=head_yaw_speed, active_head=active_head)
     if freq_range is not None:
         kwargs["freq_range"] = freq_range
     if method == "srp_phat":

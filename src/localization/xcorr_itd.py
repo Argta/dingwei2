@@ -47,7 +47,8 @@ def inverse_woodworth(itd_s, head_radius=0.09, c=SPEED_OF_SOUND):
 
 def itd_to_azimuth(itd_seconds, head_radius=0.09, stereo_frame=None,
                    fs=None, freq_range=None, lateral_override=None,
-                   fb_fullband=None, prev_doa=None):
+                   fb_fullband=None, prev_doa=None,
+                   fb_active=False, fb_is_back=False):
     if lateral_override is not None:
         raw_az = float(lateral_override)
     else:
@@ -56,7 +57,16 @@ def itd_to_azimuth(itd_seconds, head_radius=0.09, stereo_frame=None,
         sign = -1 if itd_seconds < 0 else 1
         raw_az = sign * lateral_deg
 
-    # Frame-to-frame continuity
+    # Active head FB: result from rotation-phase analysis
+    if fb_active:
+        if fb_is_back:
+            if raw_az >= 0:
+                return 180.0 - raw_az
+            else:
+                return -180.0 - raw_az
+        return raw_az
+
+    # Frame-to-frame continuity fallback
     if raw_az >= 0:
         flipped = 180.0 - raw_az
     else:

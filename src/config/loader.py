@@ -35,6 +35,7 @@ def _dict_to_mic(d: dict) -> MicrophoneConfig:
         hrtf_mode=d.get("hrtf_mode", "analytical"),
         hrtf_dataset=d.get("hrtf_dataset", ""),
         hrtf_subject=d.get("hrtf_subject", 0),
+        head_yaw_deg=d.get("head_yaw_deg", 0.0),
     )
 
 
@@ -53,7 +54,8 @@ def _dict_to_motion(d: dict) -> MotionConfig:
         enabled=d.get("enabled", False),
         type=d.get("type", "static"),
         params={k: v for k, v in d.items()
-                if k not in ("enabled", "type")},
+                if k not in ("enabled", "type", "head_yaw_speed")},
+        head_yaw_speed=d.get("head_yaw_speed", 0.0),
     )
 
 
@@ -80,6 +82,8 @@ def _dict_to_localization(d: dict) -> LocalizationConfig:
         frame_duration_ms=d.get("frame_duration_ms", 50.0),
         frame_hop_ms=d.get("frame_hop_ms", 25.0),
         freq_range=(freq_range[0], freq_range[1]) if freq_range else (300, 3000),
+        head_yaw_speed=d.get("head_yaw_speed", 0.0),
+        active_head=d.get("active_head", False),
     )
 
 

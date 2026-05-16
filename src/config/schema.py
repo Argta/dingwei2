@@ -31,6 +31,7 @@ class MicrophoneConfig:
     hrtf_mode: str = "analytical"   # analytical | parametric | measured
     hrtf_dataset: str = ""          # SOFA file path (measured mode)
     hrtf_subject: int = 0           # subject index (measured mode)
+    head_yaw_deg: float = 0.0       # static head yaw (degrees, +=right)
 
     def __post_init__(self):
         if len(self.head_center) != 3:
@@ -65,6 +66,7 @@ class MotionConfig:
     enabled: bool = False
     type: str = "static"           # static | linear | semicircle | circle
     params: Dict[str, Any] = field(default_factory=dict)
+    head_yaw_speed: float = 0.0    # deg/s head rotation speed
 
     def __post_init__(self):
         valid_types = ("static", "linear", "semicircle", "circle", "spiral")
@@ -88,6 +90,8 @@ class LocalizationConfig:
     frame_duration_ms: float = 50.0
     frame_hop_ms: float = 25.0
     freq_range: tuple = (300, 3000)
+    head_yaw_speed: float = 0.0      # deg/s, head rotation speed
+    active_head: bool = False        # enable active head-rotation FB detection
 
 
 @dataclass

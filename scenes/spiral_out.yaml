@@ -24,7 +24,7 @@ motion:
   center: [4.0, 4.0, 1.5]
   start_radius: 0.5
   end_radius: 2.5
-  revolutions: 2
+  revolutions: 1
 
 output:
   sample_rate: 44100
@@ -38,6 +38,7 @@ localization:
   frame_duration_ms: 50.0
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
+  active_head: true
 
 evaluation:
   enabled: true

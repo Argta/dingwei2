@@ -17,8 +17,19 @@ def process_binaural(signal_left, signal_right,
                      source_pos, left_ear_pos, right_ear_pos,
                      head_center, head_radius, fs,
                      mode="analytical",
-                     hrtf_dataset="", hrtf_subject=0):
-    """Apply binaural spatialization."""
+                     hrtf_dataset="", hrtf_subject=0,
+                     head_yaw=0.0):
+    """Apply binaural spatialization with optional head rotation."""
+    # Rotate source into head-local coordinates
+    src = np.array(source_pos, dtype=np.float64)
+    hc = np.array(head_center, dtype=np.float64)
+    if abs(head_yaw) > 1e-6:
+        rel = src - hc
+        cos_y = np.cos(head_yaw); sin_y = np.sin(head_yaw)
+        rel_local = np.array([cos_y*rel[0] - sin_y*rel[1],
+                               sin_y*rel[0] + cos_y*rel[1], rel[2]])
+        src = hc + rel_local
+
     if mode == "measured":
         from . import hrtf_measured as engine
         return engine.process_binaural(
@@ -31,11 +42,11 @@ def process_binaural(signal_left, signal_right,
         from . import hrtf_parametric as engine
         return engine.process_binaural(
             signal_left, signal_right,
-            source_pos, left_ear_pos, right_ear_pos,
+            src, left_ear_pos, right_ear_pos,
             head_center, head_radius, fs,
         )
     else:
-        azimuth = _analytical.compute_azimuth(source_pos, head_center)
+        azimuth = _analytical.compute_azimuth(src, head_center)
         azim_abs = abs(azimuth)
         right_is_ipsi = (azimuth >= 0)
 

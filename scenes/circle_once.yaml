@@ -38,6 +38,7 @@ localization:
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
   fb_mode: auto
+  active_head: true
 
 evaluation:
   enabled: true

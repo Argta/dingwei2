@@ -38,6 +38,7 @@ localization:
   frame_duration_ms: 50.0
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
+  active_head: true
 
 evaluation:
   enabled: true

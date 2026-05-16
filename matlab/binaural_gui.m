@@ -433,7 +433,7 @@ classdef binaural_gui < matlab.apps.AppBase
             app.AxesFullDOA.Color = [0.15 0.15 0.15];
             app.AxesFullDOA.XColor = [1 1 1]; app.AxesFullDOA.YColor = [1 1 1];
             app.AxesFullDOA.Title.Color = [1 1 1];
-            title(app.AxesFullDOA, '全时间线: DOA 综合对比', 'FontSize', 11, 'FontWeight', 'bold');
+            title(app.AxesFullDOA, '头转动角度 (deg)', 'FontSize', 11, 'FontWeight', 'bold');
 
             % 标签页 7: ITD vs ILD 对比
             tab7 = uitab(tabg, 'Title', '  ITDvsILD  ');
@@ -1302,25 +1302,16 @@ classdef binaural_gui < matlab.apps.AppBase
                 title(ax, '相位/频率 — 无诊断数据', 'FontSize', 10);
             end
 
-            % 6. DOA 综合对比
+            % 6. Head yaw angle
             ax = app.AxesFullDOA; cla(ax); hold(ax, 'on');
-            if has_diag
-                plot(ax, app.loc_timestamps, d.loc_lateral, 'g-', 'LineWidth', 1.0);
-                plot(ax, app.loc_timestamps, app.doa_estimated, 'r--', 'LineWidth', 1.2);
-                if isfield(d, 'doa_truth')
-                    ti = min(length(app.loc_timestamps), length(d.doa_truth));
-                    plot(ax, app.loc_timestamps(1:ti), d.doa_truth(1:ti), ...
-                        'w-', 'LineWidth', 1.0);
-                    legend(ax, {'侧向角','估计DOA','真实DOA'}, 'FontSize', 7, 'Location', 'best');
-                else
-                    legend(ax, {'侧向角','估计DOA'}, 'FontSize', 7, 'Location', 'best');
-                end
-                ylim(ax, [-180 180]);
-                xlabel(ax, '时间 (s)'); ylabel(ax, '方位角 (deg)');
-                title(ax, '侧向(绿) → 前后判别 → DOA(红) → 真实(白)', 'FontSize', 10, 'FontWeight', 'bold');
+            if isfield(d, 'head_yaw_deg')
+                t_yaw = (0:length(d.head_yaw_deg)-1) / d.fs;
+                plot(ax, t_yaw, d.head_yaw_deg(:), 'y-', 'LineWidth', 1.5);
+                xlabel(ax, 'Time (s)'); ylabel(ax, 'deg');
+                title(ax, 'Head Yaw (right=positive)', 'FontSize', 10, 'FontWeight', 'bold');
                 grid(ax, 'on'); ax.GridAlpha = 0.2;
             else
-                title(ax, 'DOA对比 — 无诊断数据', 'FontSize', 10);
+                title(ax, 'Head Yaw - no data', 'FontSize', 10);
             end
             hold(ax, 'off');
         end
