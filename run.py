@@ -64,13 +64,15 @@ def interactive_menu():
     run_scene(scene_path)
 
 
-def run_scene(scene_path, hrtf_mode=None):
+def run_scene(scene_path, hrtf_mode=None, source_gen=None):
     """Run a single scene simulation with optional evaluation."""
     no_viz = "--no-viz" in sys.argv
 
     sim = BinauralSimulator(scene_path)
     if hrtf_mode:
         sim.cfg.microphone.hrtf_mode = hrtf_mode
+    if source_gen:
+        sim.cfg.source.generator = source_gen
     stereo, trajectory, loc_result, eval_metrics, stereo_raw = sim.run()
 
     scene_name = sim.cfg.name
@@ -191,7 +193,12 @@ def main():
             idx = sys.argv.index("--hrtf")
             if idx + 1 < len(sys.argv):
                 hrtf_mode = sys.argv[idx + 1]
-        run_scene(scene_path, hrtf_mode=hrtf_mode)
+        source_gen = None
+        if "--source" in sys.argv:
+            idx = sys.argv.index("--source")
+            if idx + 1 < len(sys.argv):
+                source_gen = sys.argv[idx + 1]
+        run_scene(scene_path, hrtf_mode=hrtf_mode, source_gen=source_gen)
     else:
         # Interactive mode
         interactive_menu()

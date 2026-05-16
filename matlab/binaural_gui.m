@@ -45,6 +45,7 @@ classdef binaural_gui < matlab.apps.AppBase
         AxesWaveRaw matlab.ui.control.UIAxes
         WaveChannel matlab.ui.control.DropDown
         HrtfDrop    matlab.ui.control.DropDown
+        SourceDrop  matlab.ui.control.DropDown
         ItdZoom     matlab.ui.control.Slider
         AxesDiagITD  matlab.ui.control.UIAxes
         AxesDiagPhase matlab.ui.control.UIAxes
@@ -141,8 +142,8 @@ classdef binaural_gui < matlab.apps.AppBase
             sp2 = uipanel(lg, 'Title', ' 仿真 ', ...
                 'FontSize', 10, 'FontWeight', 'bold', ...
                 'BackgroundColor', [0.98 0.98 0.98]);
-            sg2 = uigridlayout(sp2, [6 1]);
-            sg2.RowHeight = {'1x', 30, 20, 30, 22, '1x'};
+            sg2 = uigridlayout(sp2, [8 1]);
+            sg2.RowHeight = {'1x', 30, 20, 20, 30, 30, 22, '1x'};
             sg2.Padding = [8 6 8 6];
             sg2.RowSpacing = 3;
 
@@ -156,16 +157,25 @@ classdef binaural_gui < matlab.apps.AppBase
                 'Value', 'analytical (球头模型)', 'FontSize', 9);
             app.HrtfDrop.Layout.Row = 2;
 
+            % 声源选择
+            uilabel(sg2, 'Text', '声源类型:', 'FontSize', 9, ...
+                'FontWeight', 'bold', 'HorizontalAlignment', 'left');
+            app.SourceDrop = uidropdown(sg2, ...
+                'Items', {'(使用YAML默认)', 'human_voice', 'sine', 'noise', ...
+                          'chirp', 'square', 'bowl_impact', 'chair_sliding'}, ...
+                'Value', '(使用YAML默认)', 'FontSize', 9);
+            app.SourceDrop.Layout.Row = 3;
+
             app.RunBtn = uibutton(sg2, 'push', ...
                 'Text', '▶  运行仿真', 'FontSize', 13, ...
                 'FontWeight', 'bold', 'BackgroundColor', [0.2 0.55 0.85], ...
                 'FontColor', 'white', ...
                 'ButtonPushedFcn', @(~,~) on_run(app));
-            app.RunBtn.Layout.Row = 4;
+            app.RunBtn.Layout.Row = 5;
 
             ul = uilabel(sg2, 'Text', '', 'FontSize', 9, ...
                 'HorizontalAlignment', 'center');
-            ul.Layout.Row = 5;
+            ul.Layout.Row = 6;
 
             % -- 动画控制 --
             sp3 = uipanel(lg, 'Title', ' 动画 ', ...
@@ -621,6 +631,11 @@ classdef binaural_gui < matlab.apps.AppBase
             hrtf_mode = strtok(hrtf_val);
             cmd = sprintf('cd /d "%s" && python run.py "%s" --no-viz --hrtf %s', ...
                 app.proj_root, scene_file, hrtf_mode);
+            % Append source override if selected
+            src_val = app.SourceDrop.Value;
+            if ~startsWith(src_val, '(')
+                cmd = [cmd ' --source ' src_val];
+            end
             [exit_code, result] = system(cmd);
 
             app.RunBtn.Enable = 'on';
