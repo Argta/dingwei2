@@ -62,34 +62,26 @@ def inverse_woodworth(itd_s, head_radius=0.09, c=SPEED_OF_SOUND):
 
 
 def itd_to_azimuth(itd_seconds, head_radius=0.09, stereo_frame=None,
-                   fs=None, freq_range=None):
+                   fs=None, freq_range=None, lateral_override=None):
     """Convert ITD to full azimuth [-180°, 180°].
 
     Step 1: ITD → lateral angle [0, 90°] via inverse Woodworth (bisection).
     Step 2: Sign from ITD (negative=left, positive=right).
     Step 3: Front/back disambiguation using spectral energy ratio when available.
 
-    Args:
-        itd_seconds: ITD in seconds (left - right, negative = left side)
-        head_radius: head radius in meters
-        stereo_frame: optional (N, 2) stereo frame for front/back check
-        fs: sample rate (required if stereo_frame provided)
-        freq_range: (low, high) bandpass range
-
-    Returns:
-        Azimuth in degrees: 0=ahead, +90=right, ±180=behind
+    If lateral_override is provided, skip steps 1-2 and use it directly.
     """
-    lateral = inverse_woodworth(abs(itd_seconds), head_radius)
-    lateral_deg = np.rad2deg(lateral)
-
-    # Sign: negative ITD = left side
-    sign = -1 if itd_seconds < 0 else 1
-    azimuth = sign * lateral_deg
+    if lateral_override is not None:
+        azimuth = float(lateral_override)
+    else:
+        lateral = inverse_woodworth(abs(itd_seconds), head_radius)
+        lateral_deg = np.rad2deg(lateral)
+        sign = -1 if itd_seconds < 0 else 1
+        azimuth = sign * lateral_deg
 
     # Front/back disambiguation
     if stereo_frame is not None and fs is not None:
         if _is_behind(stereo_frame, fs, freq_range):
-            # Behind: reflect around ±90°
             if azimuth >= 0:
                 azimuth = 180.0 - azimuth
             else:

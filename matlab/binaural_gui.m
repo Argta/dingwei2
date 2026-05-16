@@ -29,6 +29,8 @@ classdef binaural_gui < matlab.apps.AppBase
         doa_truth = []
         loc_timestamps = []
         eval_metrics = struct()
+        doa_itd_only = []
+        doa_ild_only = []
     end
 
     properties (Access = private, Transient, NonCopyable)
@@ -57,6 +59,7 @@ classdef binaural_gui < matlab.apps.AppBase
         AxesFullITD  matlab.ui.control.UIAxes
         AxesFullFreq matlab.ui.control.UIAxes
         AxesFullDOA  matlab.ui.control.UIAxes
+        AxesITDvsILD matlab.ui.control.UIAxes
         IldZoom     matlab.ui.control.Slider
         AxesAnal    matlab.ui.control.UIAxes
         AxesEvalDOA matlab.ui.control.UIAxes
@@ -161,8 +164,8 @@ classdef binaural_gui < matlab.apps.AppBase
             uilabel(sg2, 'Text', '声源类型:', 'FontSize', 9, ...
                 'FontWeight', 'bold', 'HorizontalAlignment', 'left');
             app.SourceDrop = uidropdown(sg2, ...
-                'Items', {'(使用YAML默认)', 'human_voice', 'sine', 'noise', ...
-                          'chirp', 'square', 'bowl_impact', 'chair_sliding'}, ...
+                'Items', {'(使用YAML默认)', 'human_voice', 'sine', ...
+                          'bowl_impact', 'chair_sliding'}, ...
                 'Value', '(使用YAML默认)', 'FontSize', 9);
             app.SourceDrop.Layout.Row = 3;
 
@@ -431,6 +434,16 @@ classdef binaural_gui < matlab.apps.AppBase
             app.AxesFullDOA.XColor = [1 1 1]; app.AxesFullDOA.YColor = [1 1 1];
             app.AxesFullDOA.Title.Color = [1 1 1];
             title(app.AxesFullDOA, '全时间线: DOA 综合对比', 'FontSize', 11, 'FontWeight', 'bold');
+
+            % 标签页 7: ITD vs ILD 对比
+            tab7 = uitab(tabg, 'Title', '  ITDvsILD  ');
+            t7g = uigridlayout(tab7, [1 1]);
+            t7g.Padding = [4 4 4 4];
+            app.AxesITDvsILD = uiaxes(t7g);
+            app.AxesITDvsILD.Color = [0.15 0.15 0.15];
+            app.AxesITDvsILD.XColor = [1 1 1]; app.AxesITDvsILD.YColor = [1 1 1];
+            app.AxesITDvsILD.Title.Color = [1 1 1];
+            title(app.AxesITDvsILD, 'ITD(蓝) vs ILD(红) vs 融合(青) vs 真实(白)', 'FontSize', 11, 'FontWeight', 'bold');
 
             % ===== 状态栏 =====
             app.StatusBar = uilabel(grid, ...
@@ -724,6 +737,9 @@ classdef binaural_gui < matlab.apps.AppBase
             if isfield(raw, 'eval_accuracy_15deg'), app.eval_metrics.accuracy_15deg = double(raw.eval_accuracy_15deg(1)); end
             if isfield(raw, 'eval_front_back_conf'), app.eval_metrics.fb_confusion = double(raw.eval_front_back_conf(1)); end
             if isfield(raw, 'eval_confusion_matrix'), app.eval_metrics.cm = raw.eval_confusion_matrix; end
+            % ITD/ILD only DOA for comparison tab
+            if isfield(raw, 'doa_itd_only'), app.doa_itd_only = raw.doa_itd_only(:)'; end
+            if isfield(raw, 'doa_ild_only'), app.doa_ild_only = raw.doa_ild_only(:)'; end
 
             % 提取原始信号（HRTF处理前）
             if isfield(raw, 'stereo_raw')
@@ -737,6 +753,7 @@ classdef binaural_gui < matlab.apps.AppBase
             render_eval(app);
             render_diag(app);
             render_fullflow(app);
+            render_itd_vs_ild(app);
             update_info(app);
 
             [~,fname] = fileparts(fpath);
@@ -1305,6 +1322,33 @@ classdef binaural_gui < matlab.apps.AppBase
             else
                 title(ax, 'DOA对比 — 无诊断数据', 'FontSize', 10);
             end
+            hold(ax, 'off');
+        end
+    end
+
+    % ============ ITD vs ILD 对比 ============
+    methods (Access = private)
+        function render_itd_vs_ild(app)
+            ax = app.AxesITDvsILD; cla(ax); hold(ax, 'on');
+            if isempty(app.data), return; end
+            has = ~isempty(app.doa_itd_only) && ~isempty(app.doa_ild_only);
+            if ~has
+                title(ax, 'ITD vs ILD 对比 — 无诊断数据', 'FontSize', 11);
+                hold(ax, 'off'); return;
+            end
+            t = app.loc_timestamps;
+            plot(ax, t, app.doa_itd_only, 'b-', 'LineWidth', 1.0);
+            plot(ax, t, app.doa_ild_only, 'r-', 'LineWidth', 1.0);
+            plot(ax, t, app.doa_estimated, 'c-', 'LineWidth', 1.5);
+            if isfield(app.data, 'doa_truth')
+                ti = min(length(t), length(app.data.doa_truth));
+                plot(ax, t(1:ti), app.data.doa_truth(1:ti), 'w-', 'LineWidth', 1.2);
+                legend(ax, {'ITD独','ILD独','融合','真实'}, 'FontSize', 8, 'Location', 'best');
+            else
+                legend(ax, {'ITD独','ILD独','融合'}, 'FontSize', 8, 'Location', 'best');
+            end
+            ylim(ax, [-180 180]); xlabel(ax, '时间 (s)'); ylabel(ax, '方位角 (deg)');
+            grid(ax, 'on'); ax.GridAlpha = 0.2;
             hold(ax, 'off');
         end
     end

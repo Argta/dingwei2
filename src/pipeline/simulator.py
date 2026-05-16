@@ -241,7 +241,7 @@ class BinauralSimulator:
                 head_radius=cfg.microphone.head_radius,
                 freq_range=cfg.localization.freq_range,
             )
-            loc_result = loc.localize(noisy_stereo)
+            loc_result = loc.localize(noisy_stereo, stereo_raw=stereo_raw)
             print(f"       Estimated {loc_result.doa_estimated.shape[0]} frames")
 
             # 9. Evaluation (v3.0)

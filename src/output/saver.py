@@ -87,6 +87,8 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
         # Add localization results if available (v3.0)
         if loc_result is not None:
             mat_dict["doa_estimated"] = loc_result.doa_estimated
+            mat_dict["doa_itd_only"] = loc_result.doa_itd_only
+            mat_dict["doa_ild_only"] = loc_result.doa_ild_only
             mat_dict["loc_timestamps"] = loc_result.timestamps
             mat_dict["loc_method"] = loc_result.method
             # Save localization diagnostics

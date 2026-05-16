@@ -18,6 +18,8 @@ class LocalizationResult:
     lateral_angle: Optional[np.ndarray] = None      # (M,) lateral angle [0,90] deg
     phase_mean: Optional[np.ndarray] = None         # (M,) xcorr peak height (confidence)
     freq_mean: Optional[np.ndarray] = None          # (M,) dominant frequency Hz
+    doa_itd_only: Optional[np.ndarray] = None     # (M,) ITD-only DOA (before ILD fusion)
+    doa_ild_only: Optional[np.ndarray] = None     # (M,) ILD-only DOA (from theta_ild)
     # Single-frame detail for step-by-step analysis
     diag_frame_left: Optional[np.ndarray] = None    # (L,) bandpass-filtered left
     diag_frame_right: Optional[np.ndarray] = None   # (L,) bandpass-filtered right

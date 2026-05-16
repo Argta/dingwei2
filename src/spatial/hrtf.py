@@ -135,7 +135,7 @@ def design_ild_filter(azimuth_rad: float, fs: int,
     fc = c / (2 * np.pi * head_radius * sin_theta)
     fc = np.clip(fc, 300, 6000)  # Bounds for realistic ILD
 
-    b, a = butter(1, fc / (fs / 2), btype="lowpass")
+    b, a = butter(2, fc / (fs / 2), btype="lowpass")
     return b, a
 
 
@@ -161,8 +161,14 @@ def apply_ild(signal: np.ndarray, azimuth_rad: float, fs: int,
     if is_ipsilateral:
         return signal
 
-    b, a = design_ild_filter(azimuth_rad, fs, head_radius)
-    if len(a) == 1:  # No filter applied
-        return signal
+    # Broadband attenuation: real head shadow ~-10dB at 90° for rigid sphere
+    theta = abs(azimuth_rad)
+    if theta > np.pi / 2:
+        theta = np.pi - theta
+    broadband_gain = 1.0 - 0.6 * np.sin(theta)**2  # 1.0 at 0°, ~0.4 at 90°
 
-    return filtfilt(b, a, signal).astype(np.float64)
+    b, a = design_ild_filter(azimuth_rad, fs, head_radius)
+    if len(a) > 1:
+        signal = filtfilt(b, a, signal).astype(np.float64)
+
+    return (signal * broadband_gain).astype(np.float64)
