@@ -44,8 +44,7 @@ class GCCPHAT(LocalizationAlgorithm):
     def name(self) -> str:
         return "gcc_phat"
 
-    def localize(self, stereo: np.ndarray,
-                 stereo_raw: np.ndarray = None) -> LocalizationResult:
+    def localize(self, stereo: np.ndarray) -> LocalizationResult:
         _reset_fb_tracker()
         n_frames = self.n_frames(len(stereo))
         if n_frames == 0:

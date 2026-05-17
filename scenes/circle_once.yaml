@@ -1,7 +1,8 @@
 name: circle_once
 description: >
   Sound source circles around the listener once at 2m radius.
-  3 seconds, human voice, room 8x8x3m.
+  6.5 seconds, human voice, active head tracking.
+  Full 360-degree coverage tests all azimuth angles.
 
 room:
   dimensions: [8, 8, 3]
@@ -31,13 +32,14 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat
   frame_duration_ms: 50.0
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
-  fb_mode: auto
   active_head: true
 
 evaluation:

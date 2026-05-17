@@ -1,6 +1,6 @@
 name: spiral_out
 description: >
-  Sound source spirals outward around the listener, 2 revolutions.
+  Sound source spirals outward around the listener, 1 revolution.
   Radius grows from 0.5m to 2.5m. 4 seconds, human voice.
 
 room:
@@ -32,6 +32,8 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat

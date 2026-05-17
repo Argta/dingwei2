@@ -104,35 +104,38 @@ def _dict_to_experiment(d: dict) -> ExperimentConfig:
     )
 
 
-def load_scene(path: Union[str, Path]) -> SceneConfig:
-    """Load and validate a scene configuration file.
+def load_scene(source: Union[str, Path, dict]) -> SceneConfig:
+    """Load and validate a scene configuration.
 
-    Supports JSON (.json) and YAML (.yaml/.yml) formats.
+    Accepts a file path (.json/.yaml/.yml) or a dict directly.
     """
-    path = Path(path)
-    if not path.exists():
-        raise ConfigError(f"Scene file not found: {path}")
-
-    suffix = path.suffix.lower()
-
-    if suffix in (".yaml", ".yml"):
-        try:
-            import yaml
-            with open(path, "r", encoding="utf-8") as f:
-                data = yaml.safe_load(f)
-        except ImportError:
-            raise ConfigError(
-                "PyYAML is required for YAML scene files. "
-                "Install with: pip install pyyaml"
-            )
-    elif suffix == ".json":
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    if isinstance(source, dict):
+        data = source
     else:
-        raise ConfigError(f"Unsupported file format: {suffix}. Use .json, .yaml, or .yml")
+        path = Path(source)
+        if not path.exists():
+            raise ConfigError(f"Scene file not found: {path}")
 
-    if data is None:
-        raise ConfigError("Empty scene file")
+        suffix = path.suffix.lower()
+
+        if suffix in (".yaml", ".yml"):
+            try:
+                import yaml
+                with open(path, "r", encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+            except ImportError:
+                raise ConfigError(
+                    "PyYAML is required for YAML scene files. "
+                    "Install with: pip install pyyaml"
+                )
+        elif suffix == ".json":
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        else:
+            raise ConfigError(f"Unsupported file format: {suffix}. Use .json, .yaml, or .yml")
+
+        if data is None:
+            raise ConfigError("Empty scene file")
 
     required = ["name", "room", "microphone", "source"]
     for key in required:

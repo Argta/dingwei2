@@ -83,6 +83,11 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
         # Head yaw trajectory for GUI diagnostics
         if hasattr(cfg, '_head_yaw_traj'):
             mat_dict["head_yaw_deg"] = cfg._head_yaw_traj
+        # Head-local source azimuth (angle between head facing and source)
+        if hasattr(cfg, '_traj_local'):
+            from src.localization import compute_truth_doa
+            hc = np.array(cfg.microphone.head_center)
+            mat_dict["head_src_angle"] = compute_truth_doa(cfg._traj_local, hc)
 
         # Add raw (pre-HRTF) stereo for waveform comparison
         if stereo_raw is not None:
@@ -91,31 +96,42 @@ def save_results(stereo_signal, trajectory, scene_name, fs,
         # Add localization results if available (v3.0)
         if loc_result is not None:
             mat_dict["doa_estimated"] = loc_result.doa_estimated
-            mat_dict["doa_itd_only"] = loc_result.doa_itd_only
-            mat_dict["doa_ild_only"] = loc_result.doa_ild_only
+            if loc_result.doa_itd_only is not None:
+                mat_dict["doa_itd_only"] = loc_result.doa_itd_only
+            if loc_result.doa_ild_only is not None:
+                mat_dict["doa_ild_only"] = loc_result.doa_ild_only
+            if loc_result.doa_smoothed is not None:
+                mat_dict["doa_smoothed"] = loc_result.doa_smoothed
             mat_dict["loc_timestamps"] = loc_result.timestamps
             mat_dict["loc_method"] = loc_result.method
+            mat_dict["lock_achieved"] = loc_result.lock_achieved
+            mat_dict["lock_frame"] = loc_result.lock_frame
             # Save localization diagnostics
             if loc_result.itd_per_frame is not None:
                 mat_dict["loc_itd"] = loc_result.itd_per_frame
+            if loc_result.lateral_angle is not None:
                 mat_dict["loc_lateral"] = loc_result.lateral_angle
+            if loc_result.phase_mean is not None:
                 mat_dict["loc_phase"] = loc_result.phase_mean
+            if loc_result.freq_mean is not None:
                 mat_dict["loc_freq"] = loc_result.freq_mean
             # Single-frame diagnostic detail
             if loc_result.diag_frame_left is not None:
                 mat_dict["diag_frame_l"] = loc_result.diag_frame_left
                 mat_dict["diag_frame_r"] = loc_result.diag_frame_right
+            if loc_result.diag_freqs is not None:
                 mat_dict["diag_freqs"] = loc_result.diag_freqs
+            if loc_result.diag_spec_left is not None:
                 mat_dict["diag_spec_l"] = loc_result.diag_spec_left
                 mat_dict["diag_spec_r"] = loc_result.diag_spec_right
+            if loc_result.diag_xphase is not None:
                 mat_dict["diag_xcorr"] = loc_result.diag_xphase
+            if loc_result.diag_xweight is not None:
                 mat_dict["diag_xcorr_lag"] = loc_result.diag_xweight
 
-            from src.localization import compute_truth_doa
+            # Truth DOA from head-local trajectory (generator-side, not passed to localizer)
             head_center = np.array(cfg.microphone.head_center)
-            traj_for_truth = getattr(cfg, '_traj_local', None)
-            if traj_for_truth is None:
-                traj_for_truth = trajectory
+            traj_for_truth = getattr(cfg, '_traj_local', trajectory)
             truth_doa = compute_truth_doa(traj_for_truth, head_center)
             loc_times = loc_result.timestamps
             truth_indices = np.clip(

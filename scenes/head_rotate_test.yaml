@@ -3,7 +3,7 @@ description: >
   Static source at 60 deg right-front. Head rotates right at 30 deg/s.
   Tests whether localization tracks head-local azimuth correctly:
   t=0s: 60deg, t=1s: 30deg, t=2s: 0deg, t=3s: -30deg.
-  Direct-only room for clean signal, 4s duration.
+  Anechoic room for clean signal, 4s duration.
 
 room:
   dimensions: [8, 8, 3]
@@ -31,6 +31,8 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat

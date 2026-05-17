@@ -21,7 +21,8 @@ from src.evaluation.visualization import (
 from src.evaluation.reporting import save_csv, save_evaluation_json, generate_report
 
 
-def _determine_segment_count(trajectory, fs, seg_duration=0.05):
+def _determine_segment_count(trajectory, fs, seg_duration=0.05,
+                             head_yaw_speed_deg=0.0):
     if len(trajectory) < 2:
         return 1
     dt = 1.0 / fs
@@ -31,6 +32,10 @@ def _determine_segment_count(trajectory, fs, seg_duration=0.05):
     max_dist = wavelength_1khz / 4
     seg_time = max_dist / max(avg_speed, 0.01)
     seg_time = max(seg_duration, min(seg_time, 0.2))
+    # Head rotation constraint: keep per-segment rotation < 2 deg
+    if head_yaw_speed_deg > 1e-6:
+        max_seg_for_head = 2.0 / head_yaw_speed_deg
+        seg_time = min(seg_time, max(0.01, max_seg_for_head))
     total_time = len(trajectory) / fs
     return max(4, int(total_time / seg_time))
 
@@ -42,17 +47,18 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
                  head_yaw_traj=None, print_progress=False):
     total_len = len(source_signal)
     segment_len = total_len // n_segments
-    hop_len = segment_len
+    hop_len = max(1, segment_len // 2)  # 50% overlap
+    n_segments_actual = (total_len - segment_len) // hop_len + 1
     rir_len = min(4096, fs // 20)
 
-    out_left = np.zeros(total_len + rir_len + segment_len)
-    out_right = np.zeros(total_len + rir_len + segment_len)
-    raw_left = np.zeros(total_len + rir_len + segment_len)
-    raw_right = np.zeros(total_len + rir_len + segment_len)
+    out_left = np.zeros(total_len + rir_len + hop_len)
+    out_right = np.zeros(total_len + rir_len + hop_len)
+    raw_left = np.zeros(total_len + rir_len + hop_len)
+    raw_right = np.zeros(total_len + rir_len + hop_len)
 
     win = np.sqrt(np.hanning(segment_len + 1)[:segment_len])
 
-    for i in range(n_segments):
+    for i in range(n_segments_actual):
         s0 = i * hop_len
         s1 = min(s0 + segment_len, total_len)
         actual_len = s1 - s0
@@ -102,7 +108,7 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
         out_right[offset:end] += seg_r[:contrib_len]
 
         if print_progress and (i + 1) % 25 == 0:
-            print(f"       Segment {i+1}/{n_segments} "
+            print(f"       Segment {i+1}/{n_segments_actual} "
                   f"pos=[{avg_pos[0]:.1f}, {avg_pos[1]:.1f}, {avg_pos[2]:.1f}]")
 
     trim_len = total_len
@@ -111,20 +117,30 @@ def _overlap_add(source_signal, trajectory, left_ear, right_ear,
 
 
 class BinauralSimulator:
-    def __init__(self, scene_path):
-        self.cfg = load_scene(scene_path)
+    def __init__(self, scene_path=None, *, cfg_dict=None, verbose=True):
+        if cfg_dict is not None:
+            self.cfg = load_scene(cfg_dict)
+        elif scene_path is not None:
+            self.cfg = load_scene(scene_path)
+        else:
+            raise ValueError("Either scene_path or cfg_dict must be provided")
+        self.verbose = verbose
         self.fs = self.cfg.output.sample_rate
         self.project_root = Path(__file__).resolve().parent.parent.parent
 
+    def _log(self, msg):
+        if self.verbose:
+            print(msg)
+
     def run(self):
         cfg = self.cfg
-        print(f"\n{'='*60}")
-        print(f"  Binaural Acoustic Simulation v3.0")
-        print(f"  Scene: {cfg.name}")
-        print(f"  {cfg.description}")
-        print(f"{'='*60}\n")
+        self._log(f"\n{'='*60}")
+        self._log(f"  Binaural Acoustic Simulation v3.0")
+        self._log(f"  Scene: {cfg.name}")
+        self._log(f"  {cfg.description}")
+        self._log(f"{'='*60}\n")
 
-        print(f"[1/9] Generating source signal ({cfg.source.generator})...")
+        self._log(f"[1/9] Generating source signal ({cfg.source.generator})...")
         t0 = time.time()
         source_signal = generate_source(cfg.source)
         if cfg.source.sample_rate != self.fs:
@@ -143,9 +159,11 @@ class BinauralSimulator:
         n_total = len(source_signal)
         print(f"       Points: {n_total}")
 
-        n_segments = _determine_segment_count(trajectory, self.fs)
+        head_yaw_for_seg = 120.0 if cfg.localization.active_head else cfg.motion.head_yaw_speed
+        n_segments = _determine_segment_count(trajectory, self.fs,
+                                              head_yaw_speed_deg=head_yaw_for_seg)
         seg_ms = (n_total / n_segments) / self.fs * 1000
-        print(f"[3/9] Segmenting: {n_segments} segments ({seg_ms:.0f}ms each)")
+        self._log(f"[3/9] Segmenting: {n_segments} base segments ({seg_ms:.0f}ms each, 50% overlap)")
 
         print(f"[4/9] Running room simulation + binaural processing...")
         print(f"       HRTF mode: {cfg.microphone.hrtf_mode}")
@@ -154,53 +172,134 @@ class BinauralSimulator:
         right_ear = np.array(mic.right_ear)
         head_center = np.array(mic.head_center)
 
-        # Precompute head yaw trajectory (per-sample for smooth motion)
+        # --- Helpers for closed-loop head tracking ---
         total_len2 = len(source_signal)
-        head_yaw_traj = np.zeros(total_len2)
+
+        def _apply_yaw_and_ola(yaw_traj):
+            cfg._head_yaw_traj = yaw_traj
+            yr = np.deg2rad(yaw_traj)
+            cy = np.cos(yr); sy = np.sin(yr)
+            rt = trajectory - head_center
+            cfg._traj_local = np.column_stack([
+                cy * rt[:, 0] - sy * rt[:, 1],
+                sy * rt[:, 0] + cy * rt[:, 1],
+                rt[:, 2]
+            ]) + head_center
+            return _overlap_add(source_signal, trajectory,
+                left_ear, right_ear, head_center, mic.head_radius,
+                cfg.room, self.fs, n_segments,
+                hrtf_mode=cfg.microphone.hrtf_mode,
+                head_yaw_traj=yaw_traj,
+                print_progress=self.verbose)
+
+        def _build_yaw_p1(total_len):
+            """Pass 1 yaw: Phase1 still, Phase2 right 15deg, then extrapolate (keep rotating)."""
+            yaw = np.zeros(total_len)
+            prev = 0.0
+            for k in range(total_len):
+                t = k / self.fs
+                if t < 0.1:
+                    y = 0.0
+                elif t < 0.35:
+                    y = 60.0 * (t - 0.1)   # 15° right at 60°/s
+                else:
+                    y = prev + 60.0 / self.fs  # extrapolate
+                yaw[k] = y
+                prev = y
+            return yaw
+
         if cfg.localization.active_head:
-            t_ild = 0.1; t_rot = 0.575; speed_fb = 60.0; max_track = 120.0
-            src_az_world = compute_truth_doa(trajectory, head_center)
-            prev_yaw = 0.0
+            self._log("       Closed-loop: flash-turn-track, localizer-driven")
+
+            # === Pass 1: scanning ===
+            yaw_pass1 = _build_yaw_p1(total_len2)
+            l1, r1, raw_l1, raw_r1 = _apply_yaw_and_ola(yaw_pass1)
+            peak1 = max(np.max(np.abs(l1)), np.max(np.abs(r1)))
+            if peak1 > 0: l1, r1 = l1 / peak1 * 0.95, r1 / peak1 * 0.95
+            stereo_pass1 = add_noise(np.column_stack([l1, r1]), self.fs, cfg.noise)
+
+            loc_pass1 = create_localizer("gcc_phat", self.fs,
+                frame_duration_ms=cfg.localization.frame_duration_ms,
+                frame_hop_ms=cfg.localization.frame_hop_ms,
+                head_radius=mic.head_radius,
+                freq_range=cfg.localization.freq_range,
+                active_head=True, verbose=self.verbose)
+            res_p1 = loc_pass1.localize(stereo_pass1)
+            doa_p1 = res_p1.doa_estimated
+            p1_side = loc_pass1._phase1_detect_side(stereo_pass1)
+            p2_back = loc_pass1._phase2_detect_fb(stereo_pass1, p1_side, start_frame=4)
+            self._log(f"       Pass1: source_left={p1_side} is_back={p2_back}")
+
+            # === Pass 2: flash + closed-loop tracking ===
+            fhop = cfg.localization.frame_hop_ms / 1000.0
+            flash_amount = 120.0   # degrees
+            flash_speed = 480.0    # deg/s
+            track_speed = 90.0     # deg/s max tracking
+            stop_thresh = 10.0     # |doa| below this → head stops
+            settling_time = 0.05   # seconds of stillness after flash
+            t_flash_end = 0.35 + flash_amount / flash_speed  # ~0.6s
+            t_track_start = t_flash_end + settling_time       # ~0.65s
+
+            yaw_pass2 = np.zeros(total_len2)
+            prev = 0.0
+            stopped = False
             for k in range(total_len2):
                 t = k / self.fs
-                if t < t_ild:
-                    y = 0.0
-                elif t < t_rot:
-                    y = speed_fb * (t - t_ild)
+                if t < 0.1:
+                    y = 0.0                                    # Phase 1
+                elif t < 0.35:
+                    y = 60.0 * (t - 0.1)                       # Phase 2: right 15°
+                elif p2_back and t < t_flash_end:
+                    # Phase 3a: flash — spin ~120° toward source side
+                    flash_dir = -1.0 if p1_side else 1.0       # left(-) / right(+)
+                    y = prev + flash_dir * flash_speed / self.fs
+                elif p2_back and t < t_track_start:
+                    y = prev                                    # settling: hold
+                elif stopped:
+                    y = prev                                    # converged: hold
                 else:
-                    target = src_az_world[min(k, len(src_az_world)-1)]
-                    max_step = max_track / self.fs  # per-sample
-                    if target > prev_yaw + max_step:
-                        y = prev_yaw + max_step
-                    elif target < prev_yaw - max_step:
-                        y = prev_yaw - max_step
+                    # Phase 3b: track toward localizer-estimated world azimuth
+                    tidx = int(np.clip(t / fhop, 0, len(doa_p1) - 1))
+                    doa_est = doa_p1[tidx]
+                    if abs(doa_est) < stop_thresh:
+                        stopped = True
+                        y = prev
                     else:
-                        y = target
-                head_yaw_traj[k] = y
-                prev_yaw = y
-        else:
-            head_yaw_traj[:] = cfg.microphone.head_yaw_deg + cfg.motion.head_yaw_speed * np.arange(total_len2) / self.fs
-        cfg._head_yaw_traj = head_yaw_traj
-        yaw_rad = np.deg2rad(head_yaw_traj)
-        cos_y = np.cos(yaw_rad); sin_y = np.sin(yaw_rad)
-        rel_t = trajectory - head_center
-        traj_local = np.column_stack([
-            cos_y * rel_t[:, 0] - sin_y * rel_t[:, 1],
-            sin_y * rel_t[:, 0] + cos_y * rel_t[:, 1],
-            rel_t[:, 2]
-        ]) + head_center
-        cfg._traj_local = traj_local
+                        # Convert head-local DOA to world target via Pass 1 yaw
+                        world_target = yaw_pass1[k] + doa_est
+                        diff = (world_target - prev + 180) % 360 - 180
+                        tgt = prev + diff
+                        ms = track_speed / self.fs
+                        if tgt > prev + ms: y = prev + ms
+                        elif tgt < prev - ms: y = prev - ms
+                        else: y = tgt
+                yaw_pass2[k] = y
+                prev = y
 
-        left_out, right_out, raw_left, raw_right = _overlap_add(
-            source_signal, trajectory,
-            left_ear, right_ear, head_center, mic.head_radius,
-            cfg.room, self.fs, n_segments,
-            hrtf_mode=cfg.microphone.hrtf_mode,
-            head_yaw=np.deg2rad(cfg.microphone.head_yaw_deg),
-            head_yaw_speed=cfg.motion.head_yaw_speed,
-            head_yaw_traj=head_yaw_traj,
-            print_progress=True,
-        )
+            self._log(f"       Pass2: flash={'Y' if p2_back else 'N'} stopped={stopped}")
+            left_out, right_out, raw_left, raw_right = _apply_yaw_and_ola(yaw_pass2)
+            head_yaw_traj = yaw_pass2
+        else:
+            head_yaw_traj = np.zeros(total_len2)
+            head_yaw_traj[:] = cfg.microphone.head_yaw_deg + cfg.motion.head_yaw_speed * np.arange(total_len2) / self.fs
+            # Compute traj_local for passive mode
+            yr = np.deg2rad(head_yaw_traj)
+            cy = np.cos(yr); sy = np.sin(yr)
+            rt = trajectory - head_center
+            cfg._traj_local = np.column_stack([
+                cy * rt[:, 0] - sy * rt[:, 1],
+                sy * rt[:, 0] + cy * rt[:, 1],
+                rt[:, 2]
+            ]) + head_center
+            cfg._head_yaw_traj = head_yaw_traj
+            left_out, right_out, raw_left, raw_right = _overlap_add(
+                source_signal, trajectory,
+                left_ear, right_ear, head_center, mic.head_radius,
+                cfg.room, self.fs, n_segments,
+                hrtf_mode=cfg.microphone.hrtf_mode,
+                head_yaw_traj=head_yaw_traj,
+                print_progress=self.verbose,
+            )
 
         print(f"[5/9] Applying Doppler effect...")
         left_out = apply_doppler(left_out, trajectory, left_ear, self.fs)
@@ -235,11 +334,14 @@ class BinauralSimulator:
                 head_yaw_speed=cfg.localization.head_yaw_speed,
                 active_head=cfg.localization.active_head,
             )
-            loc_result = loc.localize(noisy_stereo, stereo_raw=stereo_raw)
+            try:
+                loc_result = loc.localize(noisy_stereo)
+            except TypeError:
+                loc_result = loc.localize(noisy_stereo, stereo_raw=stereo_raw)
             print(f"       Estimated {loc_result.doa_estimated.shape[0]} frames")
 
             print(f"[9/9] Evaluating localization accuracy...")
-            truth_doa = compute_truth_doa(traj_local, head_center)
+            truth_doa = compute_truth_doa(cfg._traj_local, head_center)
             loc_times = loc_result.timestamps
             truth_indices = np.clip(
                 (loc_times * self.fs).astype(int), 0, len(truth_doa) - 1

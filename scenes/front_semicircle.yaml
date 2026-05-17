@@ -35,6 +35,8 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat

@@ -12,6 +12,7 @@ classdef binaural_gui < matlab.apps.AppBase
         is_playing  = false
 
         h_source
+        h_head_dir
         h_cursor3d
         h_overlay
         h_wave_cur
@@ -49,16 +50,10 @@ classdef binaural_gui < matlab.apps.AppBase
         HrtfDrop    matlab.ui.control.DropDown
         SourceDrop  matlab.ui.control.DropDown
         ItdZoom     matlab.ui.control.Slider
-        AxesDiagITD  matlab.ui.control.UIAxes
-        AxesDiagPhase matlab.ui.control.UIAxes
-        AxesDiagLat  matlab.ui.control.UIAxes
-        AxesDiagFreq matlab.ui.control.UIAxes
-        AxesFullSig  matlab.ui.control.UIAxes
-        AxesFullSpec matlab.ui.control.UIAxes
-        AxesFullPhase matlab.ui.control.UIAxes
-        AxesFullITD  matlab.ui.control.UIAxes
-        AxesFullFreq matlab.ui.control.UIAxes
-        AxesFullDOA  matlab.ui.control.UIAxes
+        DiagDrop     matlab.ui.control.DropDown
+        AxesDiag     matlab.ui.control.UIAxes
+        FullDrop     matlab.ui.control.DropDown
+        AxesFull     matlab.ui.control.UIAxes
         AxesITDvsILD matlab.ui.control.UIAxes
         IldZoom     matlab.ui.control.Slider
         AxesAnal    matlab.ui.control.UIAxes
@@ -349,91 +344,31 @@ classdef binaural_gui < matlab.apps.AppBase
 
             % 标签页 5: 定位诊断 (v3.0)
             tab5 = uitab(tabg, 'Title', '  定位诊断  ');
-            t5g = uigridlayout(tab5, [2 2]);
-            t5g.RowHeight = {'1x', '1x'};
-            t5g.ColumnWidth = {'1x', '1x'};
-            t5g.Padding = [4 4 4 4];
-            t5g.RowSpacing = 4;
-            t5g.ColumnSpacing = 4;
-
-            app.AxesDiagITD = uiaxes(t5g);
-            app.AxesDiagITD.Layout.Row = 1; app.AxesDiagITD.Layout.Column = 1;
-            app.AxesDiagITD.Color = [0.15 0.15 0.15];
-            app.AxesDiagITD.XColor = [1 1 1]; app.AxesDiagITD.YColor = [1 1 1];
-            app.AxesDiagITD.Title.Color = [1 1 1];
-            title(app.AxesDiagITD, 'ITD 提取 — 互相关峰值位置', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesDiagPhase = uiaxes(t5g);
-            app.AxesDiagPhase.Layout.Row = 1; app.AxesDiagPhase.Layout.Column = 2;
-            app.AxesDiagPhase.Color = [0.15 0.15 0.15];
-            app.AxesDiagPhase.XColor = [1 1 1]; app.AxesDiagPhase.YColor = [1 1 1];
-            app.AxesDiagPhase.Title.Color = [1 1 1];
-            title(app.AxesDiagPhase, '互相关峰值(置信度) & 主频率', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesDiagLat = uiaxes(t5g);
-            app.AxesDiagLat.Layout.Row = 2; app.AxesDiagLat.Layout.Column = 1;
-            app.AxesDiagLat.Color = [0.15 0.15 0.15];
-            app.AxesDiagLat.XColor = [1 1 1]; app.AxesDiagLat.YColor = [1 1 1];
-            app.AxesDiagLat.Title.Color = [1 1 1];
-            title(app.AxesDiagLat, '侧向角 — 逆Woodworth(ITD→角度)', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesDiagFreq = uiaxes(t5g);
-            app.AxesDiagFreq.Layout.Row = 2; app.AxesDiagFreq.Layout.Column = 2;
-            app.AxesDiagFreq.Color = [0.15 0.15 0.15];
-            app.AxesDiagFreq.XColor = [1 1 1]; app.AxesDiagFreq.YColor = [1 1 1];
-            app.AxesDiagFreq.Title.Color = [1 1 1];
-            title(app.AxesDiagFreq, '加权平均频率 (信号能量集中频段)', 'FontSize', 11, 'FontWeight', 'bold');
+            t5g = uigridlayout(tab5, [2 1]);
+            t5g.RowHeight = {28, '1x'};
+            t5g.Padding = [4 2 2 4]; t5g.RowSpacing = 2;
+            app.DiagDrop = uidropdown(t5g, ...
+                'Items', {'ITD提取', '置信度/主频', '侧向角', '频率分布'}, ...
+                'Value', 'ITD提取', 'FontSize', 9, ...
+                'ValueChangedFcn', @(~,~) render_diag(app));
+            app.AxesDiag = uiaxes(t5g);
+            app.AxesDiag.Color = [0.15 0.15 0.15];
+            app.AxesDiag.XColor = [1 1 1]; app.AxesDiag.YColor = [1 1 1];
+            app.AxesDiag.Title.Color = [1 1 1];
 
             % 标签页 6: 定位全流程 (v3.0)
             tab6 = uitab(tabg, 'Title', '  定位全流程  ');
-            t6g = uigridlayout(tab6, [2 3]);
-            t6g.RowHeight = {'1x', '1x'};
-            t6g.ColumnWidth = {'1x', '1x', '1x'};
-            t6g.Padding = [4 4 4 4];
-            t6g.RowSpacing = 4;
-            t6g.ColumnSpacing = 4;
-
-            app.AxesFullSig = uiaxes(t6g);
-            app.AxesFullSig.Layout.Row = 1; app.AxesFullSig.Layout.Column = 1;
-            app.AxesFullSig.Color = [0.15 0.15 0.15];
-            app.AxesFullSig.XColor = [1 1 1]; app.AxesFullSig.YColor = [1 1 1];
-            app.AxesFullSig.Title.Color = [1 1 1];
-            title(app.AxesFullSig, '单帧: 带通滤波后时域信号', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesFullSpec = uiaxes(t6g);
-            app.AxesFullSpec.Layout.Row = 1; app.AxesFullSpec.Layout.Column = 2;
-            app.AxesFullSpec.Color = [0.15 0.15 0.15];
-            app.AxesFullSpec.XColor = [1 1 1]; app.AxesFullSpec.YColor = [1 1 1];
-            app.AxesFullSpec.Title.Color = [1 1 1];
-            title(app.AxesFullSpec, '单帧: FFT 频谱 (|L| & |R|)', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesFullPhase = uiaxes(t6g);
-            app.AxesFullPhase.Layout.Row = 1; app.AxesFullPhase.Layout.Column = 3;
-            app.AxesFullPhase.Color = [0.15 0.15 0.15];
-            app.AxesFullPhase.XColor = [1 1 1]; app.AxesFullPhase.YColor = [1 1 1];
-            app.AxesFullPhase.Title.Color = [1 1 1];
-            title(app.AxesFullPhase, '单帧: 互相关函数 & 峰值 (→ITD)', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesFullITD = uiaxes(t6g);
-            app.AxesFullITD.Layout.Row = 2; app.AxesFullITD.Layout.Column = 1;
-            app.AxesFullITD.Color = [0.15 0.15 0.15];
-            app.AxesFullITD.XColor = [1 1 1]; app.AxesFullITD.YColor = [1 1 1];
-            app.AxesFullITD.Title.Color = [1 1 1];
-            title(app.AxesFullITD, '全时间线: ITD & 侧向角', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesFullFreq = uiaxes(t6g);
-            app.AxesFullFreq.Layout.Row = 2; app.AxesFullFreq.Layout.Column = 2;
-            app.AxesFullFreq.Color = [0.15 0.15 0.15];
-            app.AxesFullFreq.XColor = [1 1 1]; app.AxesFullFreq.YColor = [1 1 1];
-            app.AxesFullFreq.Title.Color = [1 1 1];
-            title(app.AxesFullFreq, '全时间线: 相位差 & 平均频率', 'FontSize', 11, 'FontWeight', 'bold');
-
-            app.AxesFullDOA = uiaxes(t6g);
-            app.AxesFullDOA.Layout.Row = 2; app.AxesFullDOA.Layout.Column = 3;
-            app.AxesFullDOA.Color = [0.15 0.15 0.15];
-            app.AxesFullDOA.XColor = [1 1 1]; app.AxesFullDOA.YColor = [1 1 1];
-            app.AxesFullDOA.Title.Color = [1 1 1];
-            title(app.AxesFullDOA, '头转动角度 (deg)', 'FontSize', 11, 'FontWeight', 'bold');
+            t6g = uigridlayout(tab6, [2 1]);
+            t6g.RowHeight = {28, '1x'};
+            t6g.Padding = [4 2 2 4]; t6g.RowSpacing = 2;
+            app.FullDrop = uidropdown(t6g, ...
+                'Items', {'时域信号', '频谱', '互相关函数', 'ITD/侧向角', '头朝向角', '头转动角'}, ...
+                'Value', '时域信号', 'FontSize', 9, ...
+                'ValueChangedFcn', @(~,~) render_fullflow(app));
+            app.AxesFull = uiaxes(t6g);
+            app.AxesFull.Color = [0.15 0.15 0.15];
+            app.AxesFull.XColor = [1 1 1]; app.AxesFull.YColor = [1 1 1];
+            app.AxesFull.Title.Color = [1 1 1];
 
             % 标签页 7: ITD vs ILD 对比
             tab7 = uitab(tabg, 'Title', '  ITDvsILD  ');
@@ -808,6 +743,16 @@ classdef binaural_gui < matlab.apps.AppBase
             scatter3(ax, re(1), re(2), re(3), ...
                 150, [0.9 0.2 0.2], 'v', 'filled', 'MarkerEdgeColor', 'k');
 
+            % 头部朝向线 (preview: yaw from config)
+            fwd_len = preview.head_radius * 1.5;
+            yaw_h = 0;
+            if isfield(preview, 'head_yaw') && ~isempty(preview.head_yaw)
+                yaw_h = deg2rad(preview.head_yaw);
+            end
+            plot3(ax, [hc(1) hc(1)+fwd_len*sin(yaw_h)], ...
+                      [hc(2) hc(2)+fwd_len*cos(yaw_h)], ...
+                      [hc(3) hc(3)], 'y-', 'LineWidth', 2.5);
+
             % 运动轨迹预览
             if isfield(preview, 'traj_preview') && ~isempty(preview.traj_preview)
                 tp = preview.traj_preview;
@@ -879,6 +824,19 @@ classdef binaural_gui < matlab.apps.AppBase
                 150, [0.1 0.35 0.9], '^', 'filled', 'MarkerEdgeColor', 'k', 'LineWidth', 1);
             scatter3(ax, d.right_ear(1), d.right_ear(2), d.right_ear(3), ...
                 150, [0.9 0.2 0.2], 'v', 'filled', 'MarkerEdgeColor', 'k', 'LineWidth', 1);
+
+            % 头部朝向线 (根据 yaw 旋转)
+            hc = d.head_center; hr = d.head_radius;
+            yaw_h = 0;
+            if isfield(d, 'head_yaw_deg')
+                ts_idx = min(app.anim_idx, length(d.head_yaw_deg));
+                yaw_h = deg2rad(d.head_yaw_deg(ts_idx));
+            end
+            fwd_len = hr * 1.5;
+            dx = fwd_len * sin(yaw_h);
+            dy = fwd_len * cos(yaw_h);
+            app.h_head_dir = plot3(ax, [hc(1) hc(1)+dx], ...
+                [hc(2) hc(2)+dy], [hc(3) hc(3)], 'y-', 'LineWidth', 2.5);
 
             % 运动轨迹
             traj = d.trajectory;
@@ -1157,63 +1115,50 @@ classdef binaural_gui < matlab.apps.AppBase
 
     % ============ 定位诊断 (v3.0) ============
     methods (Access = private)
-        function render_diag(app)
+function render_diag(app)
             d = app.data; if isempty(d), return; end
+            ax = app.AxesDiag; sel = app.DiagDrop.Value;
             has_diag = isfield(d, 'loc_itd');
-
-            % 1. ITD 提取结果
-            ax = app.AxesDiagITD; cla(ax); hold(ax, 'on');
-            if has_diag
-                plot(ax, app.loc_timestamps, d.loc_itd*1e6, 'c-', 'LineWidth', 1.2);
-                ylabel(ax, 'ITD (us)'); xlabel(ax, '时间 (s)');
-                title(ax, 'ITD = 加权相位差 / (2pi * f_mean)', 'FontSize', 11, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, 'ITD — 无诊断数据', 'FontSize', 11);
+            cla(ax); hold(ax, 'on');
+            switch sel
+                case 'ITD提取'
+                    if has_diag
+                        plot(ax, app.loc_timestamps, d.loc_itd*1e6, 'c-', 'LineWidth', 1.2);
+                        ylabel(ax, 'ITD (us)'); xlabel(ax, 'Time (s)');
+                        title(ax, 'ITD from cross-correlation peak', 'FontSize', 11, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '置信度/主频'
+                    if has_diag
+                        yyaxis(ax, 'left');
+                        plot(ax, app.loc_timestamps, d.loc_phase, 'y-', 'LineWidth', 1.0);
+                        ylabel(ax, 'Confidence');
+                        yyaxis(ax, 'right');
+                        plot(ax, app.loc_timestamps, d.loc_freq, 'm-', 'LineWidth', 1.0);
+                        ylabel(ax, 'Freq (Hz)'); xlabel(ax, 'Time (s)');
+                        title(ax, 'Confidence & Dominant Freq', 'FontSize', 11, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '侧向角'
+                    if has_diag
+                        plot(ax, app.loc_timestamps, d.loc_lateral, 'g-', 'LineWidth', 1.5);
+                        hold(ax, 'on');
+                        plot(ax, app.loc_timestamps, app.doa_estimated, 'r--', 'LineWidth', 1.0);
+                        ylabel(ax, 'deg'); xlabel(ax, 'Time (s)');
+                        legend(ax, {'Lateral','Final DOA'}, 'FontSize', 8, 'Location', 'best');
+                        ylim(ax, [-180 180]);
+                        title(ax, 'Lateral (green) vs Final DOA (red)', 'FontSize', 11, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '频率分布'
+                    if has_diag
+                        histogram(ax, d.loc_freq, 30, 'FaceColor', [0.7 0.3 0.9], 'EdgeColor', 'none');
+                        xlabel(ax, 'Freq (Hz)'); ylabel(ax, 'Frames');
+                        title(ax, 'Dominant Freq Distribution', 'FontSize', 11, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
             end
             hold(ax, 'off');
-
-            % 2. 加权平均相位差 vs 频率
-            ax = app.AxesDiagPhase; cla(ax);
-            if has_diag
-                yyaxis(ax, 'left');
-                plot(ax, app.loc_timestamps, d.loc_phase, 'y-', 'LineWidth', 1.0);
-                ylabel(ax, '峰值 (置信度)');
-                yyaxis(ax, 'right');
-                plot(ax, app.loc_timestamps, d.loc_freq, 'm-', 'LineWidth', 1.0);
-                ylabel(ax, '主频率 (Hz)');
-                xlabel(ax, '时间 (s)');
-                title(ax, '互相关峰值(黄) & 主频(紫)', 'FontSize', 11, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, '相位/频率 — 无诊断数据', 'FontSize', 11);
-            end
-
-            % 3. 侧向角 (前后判别前)
-            ax = app.AxesDiagLat; cla(ax); hold(ax, 'on');
-            if has_diag
-                plot(ax, app.loc_timestamps, d.loc_lateral, 'g-', 'LineWidth', 1.5);
-                plot(ax, app.loc_timestamps, app.doa_estimated, 'r--', 'LineWidth', 1.0);
-                ylabel(ax, '方位角 (deg)'); xlabel(ax, '时间 (s)');
-                legend(ax, {'侧向角(判别前)', '最终DOA'}, 'FontSize', 8, 'Location', 'best');
-                ylim(ax, [-180 180]);
-                title(ax, '绿: ITD→侧向角[±90] / 红: 前后判别后[±180]', 'FontSize', 11, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, '侧向角 — 无诊断数据', 'FontSize', 11);
-            end
-            hold(ax, 'off');
-
-            % 4. 加权平均频率
-            ax = app.AxesDiagFreq; cla(ax);
-            if has_diag
-                histogram(ax, d.loc_freq, 30, 'FaceColor', [0.7 0.3 0.9], 'EdgeColor', 'none');
-                xlabel(ax, '频率 (Hz)'); ylabel(ax, '帧数');
-                title(ax, 'f_mean 分布 (峰值=信号主频)', 'FontSize', 11, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, '频率分布 — 无诊断数据', 'FontSize', 11);
-            end
         end
     end
 
@@ -1221,97 +1166,71 @@ classdef binaural_gui < matlab.apps.AppBase
     methods (Access = private)
         function render_fullflow(app)
             d = app.data; if isempty(d), return; end
-            has_detail = isfield(d, 'diag_frame_l');
-
-            % === 上行: 单帧频域细节 ===
-            if has_detail
-                fs = d.fs; f_left = d.diag_frame_l(:); f_right = d.diag_frame_r(:);
-                freqs = d.diag_freqs(:); spec_l = d.diag_spec_l(:); spec_r = d.diag_spec_r(:);
-
-                % 1. 时域信号
-                ax = app.AxesFullSig; cla(ax); hold(ax, 'on');
-                t = (0:length(f_left)-1)'/fs*1000;
-                plot(ax, t, f_left, 'b-', 'LineWidth', 0.8);
-                plot(ax, t, f_right, 'r-', 'LineWidth', 0.8);
-                xlabel(ax, '时间 (ms)'); ylabel(ax, '幅值');
-                legend(ax, {'左耳','右耳'}, 'FontSize', 8);
-                title(ax, sprintf('第%d帧: 带通滤波后 (300-3000Hz)', ...
-                    round(length(app.loc_timestamps)/2)), 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2; hold(ax, 'off');
-
-                % 2. FFT 频谱
-                ax = app.AxesFullSpec; cla(ax); hold(ax, 'on');
-                fm = freqs <= 5000;
-                plot(ax, freqs(fm), spec_l(fm), 'b-', 'LineWidth', 0.8);
-                plot(ax, freqs(fm), spec_r(fm), 'r-', 'LineWidth', 0.8);
-                xlabel(ax, '频率 (Hz)'); ylabel(ax, '|FFT|');
-                legend(ax, {'|L|','|R|'}, 'FontSize', 8);
-                title(ax, '频谱幅值 (0-5kHz)', 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2; hold(ax, 'off');
-
-                % 3. 互相关函数 & 峰值
-                ax = app.AxesFullPhase; cla(ax); hold(ax, 'on');
-                if isfield(d, 'diag_xcorr') && isfield(d, 'diag_xcorr_lag')
-                    xc = d.diag_xcorr(:); lag_us = d.diag_xcorr_lag(:);
-                    plot(ax, lag_us, xc, 'c-', 'LineWidth', 1.0);
-                    [~, pi] = max(xc);
-                    plot(ax, lag_us(pi), xc(pi), 'ro', 'MarkerSize', 10, 'LineWidth', 2);
-                    xlabel(ax, '时延 (us)'); ylabel(ax, '相关性');
-                end
-                title(ax, '互相关函数: 红圈=峰值→ITD', 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2; hold(ax, 'off');
-            else
-                for ax_name = {'AxesFullSig','AxesFullSpec','AxesFullPhase'}
-                    ax = app.(ax_name{1}); cla(ax);
-                    title(ax, '无单帧数据', 'FontSize', 10);
-                end
-            end
-
-            % === 下行: 全时间线 ===
+            ax = app.AxesFull; sel = app.FullDrop.Value;
+            cla(ax); hold(ax, 'on');
+            has_df = isfield(d, 'diag_frame_l');
             has_diag = isfield(d, 'loc_itd');
-
-            % 4. ITD & 侧向角 时间线
-            ax = app.AxesFullITD; cla(ax);
-            if has_diag
-                yyaxis(ax, 'left');
-                plot(ax, app.loc_timestamps, d.loc_itd*1e6, 'c-', 'LineWidth', 1.2);
-                ylabel(ax, 'ITD (us)');
-                yyaxis(ax, 'right');
-                plot(ax, app.loc_timestamps, d.loc_lateral, 'g-', 'LineWidth', 1.2);
-                ylabel(ax, '侧向角 (deg)');
-                xlabel(ax, '时间 (s)');
-                title(ax, 'ITD(青) & 侧向角(绿)', 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, 'ITD/侧向角 — 无诊断数据', 'FontSize', 10);
-            end
-
-            % 5. 相位 & 频率 时间线
-            ax = app.AxesFullFreq; cla(ax);
-            if has_diag
-                yyaxis(ax, 'left');
-                plot(ax, app.loc_timestamps, d.loc_phase, 'y-', 'LineWidth', 1.0);
-                ylabel(ax, '置信度');
-                yyaxis(ax, 'right');
-                plot(ax, app.loc_timestamps, d.loc_freq, 'm-', 'LineWidth', 1.0);
-                ylabel(ax, '主频 (Hz)');
-                xlabel(ax, '时间 (s)');
-                title(ax, '互相关峰值(黄) & 主频(紫)', 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, '相位/频率 — 无诊断数据', 'FontSize', 10);
-            end
-
-            % 6. Head yaw angle
-            ax = app.AxesFullDOA; cla(ax); hold(ax, 'on');
-            if isfield(d, 'head_yaw_deg')
-                t_yaw = (0:length(d.head_yaw_deg)-1) / d.fs;
-                plot(ax, t_yaw, d.head_yaw_deg(:), 'y-', 'LineWidth', 1.5);
-                xlabel(ax, 'Time (s)'); ylabel(ax, 'deg');
-                title(ax, 'Head Yaw (right=positive)', 'FontSize', 10, 'FontWeight', 'bold');
-                grid(ax, 'on'); ax.GridAlpha = 0.2;
-            else
-                title(ax, 'Head Yaw - no data', 'FontSize', 10);
+            switch sel
+                case '时域信号'
+                    if has_df
+                        fs = d.fs; f_left = d.diag_frame_l(:); f_right = d.diag_frame_r(:);
+                        t = (0:length(f_left)-1)'/fs*1000;
+                        plot(ax, t, f_left, 'b-', 'LineWidth', 0.8);
+                        plot(ax, t, f_right, 'r-', 'LineWidth', 0.8);
+                        xlabel(ax, 'Time (ms)'); ylabel(ax, 'Amp');
+                        legend(ax, {'Left','Right'}, 'FontSize', 8);
+                        title(ax, 'Bandpass Filtered Frame', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '频谱'
+                    if has_df
+                        freqs = d.diag_freqs(:); spec_l = d.diag_spec_l(:); spec_r = d.diag_spec_r(:);
+                        fm = freqs <= 5000;
+                        plot(ax, freqs(fm), spec_l(fm), 'b-', 'LineWidth', 0.8);
+                        plot(ax, freqs(fm), spec_r(fm), 'r-', 'LineWidth', 0.8);
+                        xlabel(ax, 'Freq (Hz)'); ylabel(ax, '|FFT|');
+                        legend(ax, {'|L|','|R|'}, 'FontSize', 8);
+                        title(ax, 'Spectrum (0-5kHz)', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '互相关函数'
+                    if isfield(d, 'diag_xcorr') && isfield(d, 'diag_xcorr_lag')
+                        xc = d.diag_xcorr(:); lag_us = d.diag_xcorr_lag(:);
+                        plot(ax, lag_us, xc, 'c-', 'LineWidth', 1.0);
+                        [~, pi] = max(xc);
+                        plot(ax, lag_us(pi), xc(pi), 'ro', 'MarkerSize', 10, 'LineWidth', 2);
+                        xlabel(ax, 'Lag (us)'); ylabel(ax, 'Corr');
+                        title(ax, 'Cross-correlation & Peak', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case 'ITD/侧向角'
+                    if has_diag
+                        yyaxis(ax, 'left');
+                        plot(ax, app.loc_timestamps, d.loc_itd*1e6, 'c-', 'LineWidth', 1.2);
+                        ylabel(ax, 'ITD (us)');
+                        yyaxis(ax, 'right');
+                        plot(ax, app.loc_timestamps, d.loc_lateral, 'g-', 'LineWidth', 1.2);
+                        ylabel(ax, 'Lateral (deg)'); xlabel(ax, 'Time (s)');
+                        title(ax, 'ITD & Lateral Angle', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '头朝向角'
+                    if isfield(d, 'head_src_angle')
+                        t_ang = (0:length(d.head_src_angle)-1) / d.fs;
+                        plot(ax, t_ang, d.head_src_angle(:), 'c-', 'LineWidth', 1.2);
+                        hold(ax, 'on'); yline(ax, 0, 'w--');
+                        xlabel(ax, 'Time (s)'); ylabel(ax, 'deg');
+                        title(ax, 'Head-Source Angle (0=faces src)', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
+                case '头转动角'
+                    if isfield(d, 'head_yaw_deg')
+                        t_yaw = (0:length(d.head_yaw_deg)-1) / d.fs;
+                        plot(ax, t_yaw, d.head_yaw_deg(:), 'y-', 'LineWidth', 1.5);
+                        xlabel(ax, 'Time (s)'); ylabel(ax, 'deg');
+                        title(ax, 'Head Yaw (right=positive)', 'FontSize', 10, 'FontWeight', 'bold');
+                        grid(ax, 'on'); ax.GridAlpha = 0.2;
+                    else, title(ax, 'no data'); end
             end
             hold(ax, 'off');
         end
@@ -1454,6 +1373,16 @@ classdef binaural_gui < matlab.apps.AppBase
                 app.h_cursor3d.XData = [traj(idx,1) traj(idx,1)];
                 app.h_cursor3d.YData = [traj(idx,2) traj(idx,2)];
             catch, return; end
+
+            % 更新头部朝向线
+            if isfield(d, 'head_yaw_deg') && ~isempty(app.h_head_dir) && isvalid(app.h_head_dir)
+                yaw_h = deg2rad(d.head_yaw_deg(idx));
+                fwd = d.head_radius * 1.5;
+                hc_h = d.head_center;
+                app.h_head_dir.XData = [hc_h(1) hc_h(1)+fwd*sin(yaw_h)];
+                app.h_head_dir.YData = [hc_h(2) hc_h(2)+fwd*cos(yaw_h)];
+                app.h_head_dir.ZData = [hc_h(3) hc_h(3)];
+            end
 
             update_overlay(app, traj(idx,:));
 

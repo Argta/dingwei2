@@ -2,7 +2,7 @@ name: left_to_right
 description: >
   Sound source moves on a straight line from left to right
   in front of the listener (from x=1 to x=7 at y=6, distance ~2m).
-  3 seconds, human voice.
+  3 seconds, human voice, active head tracking.
 
 room:
   dimensions: [8, 8, 3]
@@ -32,6 +32,8 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat
@@ -39,7 +41,6 @@ localization:
   frame_hop_ms: 25.0
   freq_range: [300, 3000]
   active_head: true
-  fb_mode: back
 
 evaluation:
   enabled: true

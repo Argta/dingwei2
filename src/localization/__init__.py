@@ -5,6 +5,7 @@ from .base import LocalizationResult, LocalizationAlgorithm
 from .xcorr_itd import XCorrITD
 from .gcc_phat import GCCPHAT
 from .srp_phat import SRPPHAT
+from .active_locator import ActiveLocator
 
 
 def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
@@ -12,7 +13,8 @@ def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
                      head_radius: float = 0.09,
                      freq_range: tuple = None,
                      head_yaw_speed: float = 0.0,
-                     active_head: bool = False) -> LocalizationAlgorithm:
+                     active_head: bool = False,
+                     verbose: bool = True) -> LocalizationAlgorithm:
     """Factory function to create a localization algorithm.
 
     Args:
@@ -22,6 +24,7 @@ def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
         frame_hop_ms: frame hop in ms
         head_radius: head radius in meters
         freq_range: (low, high) bandpass range
+        verbose: if False, suppress diagnostic prints
 
     Returns:
         LocalizationAlgorithm instance
@@ -31,6 +34,11 @@ def create_localizer(method: str, fs: int, frame_duration_ms: float = 50.0,
         "gcc_phat": GCCPHAT,
         "srp_phat": SRPPHAT,
     }
+    if active_head:
+        return ActiveLocator(fs=fs, frame_duration_ms=frame_duration_ms,
+                             frame_hop_ms=frame_hop_ms, head_radius=head_radius,
+                             freq_range=freq_range, verbose=verbose)
+
     cls = methods.get(method)
     if cls is None:
         raise ValueError(f"Unknown localization method: {method}. "

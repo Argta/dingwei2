@@ -57,14 +57,14 @@ def itd_to_azimuth(itd_seconds, head_radius=0.09, stereo_frame=None,
         sign = -1 if itd_seconds < 0 else 1
         raw_az = sign * lateral_deg
 
-    # Active head FB: result from rotation-phase analysis
-    if fb_active:
-        if fb_is_back:
-            if raw_az >= 0:
-                return 180.0 - raw_az
-            else:
-                return -180.0 - raw_az
-        return raw_az
+    # Active head FB: flip to back hemisphere only when source is clearly lateral.
+    # Near the median plane (|raw_az| < 15°), FB disambiguation is unreliable —
+    # flipping a near-zero DOA to ~180° breaks tracking.
+    if fb_is_back and abs(raw_az) > 15.0:
+        if raw_az >= 0:
+            return 180.0 - raw_az
+        else:
+            return -180.0 - raw_az
 
     # Frame-to-frame continuity fallback
     if raw_az >= 0:

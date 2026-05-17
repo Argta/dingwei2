@@ -2,12 +2,12 @@ name: test_sine_static
 description: >
   Test scene for localization algorithm optimization.
   Static 1000Hz sine wave, 45 deg azimuth, 3 seconds.
-  Moderate absorption, low reflection for clean signal.
+  Clean anechoic room for precise ITD/ILD measurement.
 
 room:
   dimensions: [6, 5, 3]
-  absorption: 0.5
-  max_order: 2
+  absorption: 1.0
+  max_order: 0
 
 microphone:
   head_center: [3.0, 2.5, 1.5]
@@ -32,6 +32,8 @@ output:
 
 noise:
   enabled: false
+  background_snr_db: 30.0
+  sensor_snr_db: 40.0
 
 localization:
   method: gcc_phat
