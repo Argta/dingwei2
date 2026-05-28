@@ -1,0 +1,62 @@
+* ============================================================
+* Circuit (2): Adder Circuit  Vo = Vi1 + Vi2
+* Input resistance: Ri1=20kohm (for Vi1), Ri2=10kohm (for Vi2)
+* Design: 3-opamp implementation
+*   Stage 1: Vi1 -> inverting amp (Ri=20k, Rf=20k, gain=-1)
+*   Stage 2: Vi2 -> inverting amp (Ri=10k, Rf=10k, gain=-1)
+*   Stage 3: inverting summer (all 10k), sums stage1+stage2
+* ============================================================
+
+* --- Power Supplies ---
+VCC VCC 0 DC +12V
+VEE VEE 0 DC -12V
+
+* --- Test Inputs (use DC for easy verification) ---
+* Change these to verify: Vo should = Vi1 + Vi2
+* Example: Vi1=2V, Vi2=1.5V -> expect Vo=3.5V
+VI1  Vi1  0  DC 2V
+VI2  Vi2  0  DC 1.5V
+
+* For AC verification, comment above and uncomment below:
+* VI1  Vi1  0  SIN(0 1 1k)
+* VI2  Vi2  0  SIN(0 0.5 1k)
+
+* --- Opamp Model (simple VCVS, gain=1e5) ---
+.subckt IDEAL_OPAMP  noninv  inv  out
+E1  out  0  noninv  inv  1e5
+.ends
+
+* ============================================================
+* Stage 1: Vi1 -> Vo1 = -Vi1,  input resistance = 20k
+* ============================================================
+X1  0  inv1  Vo1  IDEAL_OPAMP
+Rf1  Vo1  inv1  20k
+Rin1 Vi1  inv1  20k
+
+* ============================================================
+* Stage 2: Vi2 -> Vo2 = -Vi2,  input resistance = 10k
+* ============================================================
+X2  0  inv2  Vo2  IDEAL_OPAMP
+Rf2  Vo2  inv2  10k
+Rin2 Vi2  inv2  10k
+
+* ============================================================
+* Stage 3: Inverting Summer -> Vo = -(Vo1 + Vo2) = Vi1 + Vi2
+* ============================================================
+X3  0  inv3  Vo  IDEAL_OPAMP
+Rf3  Vo   inv3  10k
+Ra3  Vo1  inv3  10k
+Rb3  Vo2  inv3  10k
+
+* --- Analysis ---
+.control
+op
+echo "--- Adder Verification ---"
+echo "Vi1 = $&Vi1  Vi2 = $&Vi2"
+echo "Expected Vo = Vi1 + Vi2"
+print v(Vi1) v(Vi2) v(Vo1) v(Vo2) v(Vo)
+echo "--------------------------"
+.endc
+
+.OP
+.END

@@ -1,0 +1,48 @@
+* ============================================================
+* Circuit (1): AC Amplifier with DC Offset
+* Input:  f=1kHz, Vpp=2V (amplitude=1V)
+* Output: Vpp=4V (amplitude=2V), with +2V DC offset
+* Design: Single-opamp inverting summing amplifier
+* ============================================================
+
+* --- Power Supplies ---
+VCC VCC 0 DC +12V
+VEE VEE 0 DC -12V
+
+* --- Input Signal: 1kHz sine, 1V amplitude (Vpp=2V), 0V DC ---
+VIN  Vin_ac  0  SIN(0 1 1k)
+
+* --- Coupling Capacitor (blocks DC from signal source) ---
+C1  Vin_ac  Vin_coupled  10uF
+
+* --- Resistor to GND after coupling cap (DC path for opamp bias) ---
+* (Not strictly needed for ideal opamp, but good practice)
+Rgnd  Vin_coupled  0  100k
+
+* --- DC Reference: -12V through Rdc=120k to get +2V at output ---
+VDC  Vdc_src  0  DC -12V
+
+* --- Opamp Model (simple VCVS, gain=1e5) ---
+.subckt IDEAL_OPAMP  noninv  inv  out
+E1  out  0  noninv  inv  1e5
+.ends
+
+* --- Main Amplifier ---
+* Inverting summing configuration
+* Vo = -Rf * (Vac/Rac + Vdc/Rdc)
+*    = -20k * (Vac/10k + (-12)/120k) = -(2*Vac - 2) = -2*Vac + 2
+
+X1  0  inv  out  IDEAL_OPAMP    ; non-inv input to GND
+
+Rf   out    inv    20k           ; feedback resistor
+Rac  Vin_coupled  inv  10k       ; AC signal input resistor
+Rdc  Vdc_src  inv  120k          ; DC offset input resistor
+
+* --- Analysis Commands ---
+.control
+tran 0.01m 5m
+plot v(out) v(Vin_ac)
+.endc
+
+.TRAN 0.01m 5m
+.END

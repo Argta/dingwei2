@@ -235,7 +235,7 @@ class BinauralSimulator:
             flash_amount = 120.0   # degrees
             flash_speed = 480.0    # deg/s
             track_speed = 90.0     # deg/s max tracking
-            stop_thresh = 10.0     # |doa| below this → head stops
+            stop_thresh = 10.0     # |doa| below this → head stops → simulation ends
             settling_time = 0.05   # seconds of stillness after flash
             t_flash_end = 0.35 + flash_amount / flash_speed  # ~0.6s
             t_track_start = t_flash_end + settling_time       # ~0.65s
@@ -243,6 +243,7 @@ class BinauralSimulator:
             yaw_pass2 = np.zeros(total_len2)
             prev = 0.0
             stopped = False
+            stop_sample = total_len2  # sample index where simulation ends
             for k in range(total_len2):
                 t = k / self.fs
                 if t < 0.1:
@@ -250,7 +251,6 @@ class BinauralSimulator:
                 elif t < 0.35:
                     y = 60.0 * (t - 0.1)                       # Phase 2: right 15°
                 elif p2_back and t < t_flash_end:
-                    # Phase 3a: flash — spin ~120° toward source side
                     flash_dir = -1.0 if p1_side else 1.0       # left(-) / right(+)
                     y = prev + flash_dir * flash_speed / self.fs
                 elif p2_back and t < t_track_start:
@@ -258,14 +258,13 @@ class BinauralSimulator:
                 elif stopped:
                     y = prev                                    # converged: hold
                 else:
-                    # Phase 3b: track toward localizer-estimated world azimuth
                     tidx = int(np.clip(t / fhop, 0, len(doa_p1) - 1))
                     doa_est = doa_p1[tidx]
                     if abs(doa_est) < stop_thresh:
                         stopped = True
+                        stop_sample = k
                         y = prev
                     else:
-                        # Convert head-local DOA to world target via Pass 1 yaw
                         world_target = yaw_pass1[k] + doa_est
                         diff = (world_target - prev + 180) % 360 - 180
                         tgt = prev + diff
@@ -276,7 +275,18 @@ class BinauralSimulator:
                 yaw_pass2[k] = y
                 prev = y
 
-            self._log(f"       Pass2: flash={'Y' if p2_back else 'N'} stopped={stopped}")
+            if stopped:
+                # Truncate at stop point + small margin for clean segment boundary
+                margin = n_segments * 2  # a few OLA segments for smooth tail
+                stop_sample = min(stop_sample + margin, total_len2)
+                self._log(f"       Converged at t={stop_sample/self.fs:.2f}s, truncating")
+                source_signal = source_signal[:stop_sample]
+                trajectory = trajectory[:stop_sample]
+                yaw_pass2 = yaw_pass2[:stop_sample]
+                total_len2 = stop_sample
+                n_total = stop_sample
+            else:
+                self._log(f"       Not converged within signal duration")
             left_out, right_out, raw_left, raw_right = _apply_yaw_and_ola(yaw_pass2)
             head_yaw_traj = yaw_pass2
         else:
